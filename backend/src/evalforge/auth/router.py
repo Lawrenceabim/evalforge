@@ -1,0 +1,58 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Cookie, Depends, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from evalforge.auth import service
+from evalforge.auth.schemas import LoginIn, RegisterIn, UserOut
+from evalforge.core.config import Settings, get_settings
+from evalforge.core.deps import get_db
+
+SESSION_COOKIE = "evalforge_session"
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+DB = Annotated[AsyncSession, Depends(get_db)]
+AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
+def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=int(service.SESSION_LIFETIME.total_seconds()),
+        httponly=True,
+        secure=settings.environment == "production",
+        samesite="lax",
+        path="/api",
+    )
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+async def register(body: RegisterIn, response: Response, db: DB, settings: AppSettings) -> UserOut:
+    user = await service.register_user(db, body.email, body.password)
+    token = service.start_session(db, user)
+    await db.commit()
+    _set_session_cookie(response, token, settings)
+    return UserOut.model_validate(user)
+
+
+@router.post("/login")
+async def login(body: LoginIn, response: Response, db: DB, settings: AppSettings) -> UserOut:
+    user = await service.authenticate(db, body.email, body.password)
+    token = service.start_session(db, user)
+    await db.commit()
+    _set_session_cookie(response, token, settings)
+    return UserOut.model_validate(user)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    response: Response,
+    db: DB,
+    session_token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+) -> None:
+    if session_token:
+        await service.end_session(db, session_token)
+        await db.commit()
+    response.delete_cookie(SESSION_COOKIE, path="/api")

@@ -24,6 +24,11 @@ class NotFoundError(DomainError):
     title = "Not found"
 
 
+class UnauthorizedError(DomainError):
+    status_code = 401
+    title = "Unauthorized"
+
+
 class ConflictError(DomainError):
     status_code = 409
     title = "Conflict"
