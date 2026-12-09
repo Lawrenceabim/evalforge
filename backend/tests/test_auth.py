@@ -58,3 +58,30 @@ def test_logout_expires_cookie(client: TestClient) -> None:
     response = client.post("/api/auth/logout")
     assert response.status_code == 204
     assert "max-age=0" in response.headers["set-cookie"].lower()
+
+
+def test_me_returns_the_logged_in_user(client: TestClient) -> None:
+    register(client)
+    response = client.get("/api/auth/me")
+    assert response.status_code == 200
+    assert response.json()["email"] == EMAIL
+
+
+def test_me_without_cookie_is_401(client: TestClient) -> None:
+    response = client.get("/api/auth/me")
+    assert response.status_code == 401
+    assert response.headers["content-type"] == "application/problem+json"
+
+
+def test_me_with_forged_cookie_is_401(client: TestClient) -> None:
+    client.cookies.set("evalforge_session", "made-up-token")
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_logout_revokes_the_session_on_the_server(client: TestClient) -> None:
+    register(client)
+    stolen = client.cookies.get("evalforge_session")
+    assert stolen is not None
+    client.post("/api/auth/logout")
+    client.cookies.set("evalforge_session", stolen)
+    assert client.get("/api/auth/me").status_code == 401

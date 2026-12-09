@@ -4,11 +4,10 @@ from fastapi import APIRouter, Cookie, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from evalforge.auth import service
+from evalforge.auth.deps import SESSION_COOKIE, CurrentPrincipal
 from evalforge.auth.schemas import LoginIn, RegisterIn, UserOut
 from evalforge.core.config import Settings, get_settings
 from evalforge.core.deps import get_db
-
-SESSION_COOKIE = "evalforge_session"
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -56,3 +55,8 @@ async def logout(
         await service.end_session(db, session_token)
         await db.commit()
     response.delete_cookie(SESSION_COOKIE, path="/api")
+
+
+@router.get("/me")
+async def me(principal: CurrentPrincipal) -> UserOut:
+    return UserOut.model_validate(principal.user)
