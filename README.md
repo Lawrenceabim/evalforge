@@ -29,7 +29,23 @@ EvalForge is a modular monolith: a FastAPI API and a background worker built fro
 
 ## Getting started
 
-Setup instructions will be added once the development environment is in place.
+Requirements: [Docker](https://docs.docker.com/get-docker/) and [uv](https://docs.astral.sh/uv/). On Windows, develop inside WSL2.
+
+```bash
+# start PostgreSQL
+docker compose up -d db
+
+# set up the backend
+cd backend
+cp .env.example .env
+uv sync
+uv run alembic upgrade head
+
+# run the API
+uv run uvicorn evalforge.main:create_app --factory --reload
+```
+
+Then open http://localhost:8000/api/docs. Run the tests with `uv run pytest`.
 
 ## License
 
