@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from evalforge.core.config import Settings, get_settings
 from evalforge.core.db import create_engine, create_sessionmaker
+from evalforge.core.middleware import request_id_middleware
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -25,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.sessionmaker = create_sessionmaker(engine)
+    app.middleware("http")(request_id_middleware)
 
     @app.get("/api/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:
