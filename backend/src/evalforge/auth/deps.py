@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from evalforge.auth.models import AuthSession, User
 from evalforge.auth.security import hash_token
 from evalforge.core.deps import get_db
-from evalforge.core.errors import UnauthorizedError
+from evalforge.core.errors import ForbiddenError, UnauthorizedError
 
 SESSION_COOKIE = "evalforge_session"
 
@@ -47,3 +47,12 @@ async def get_principal(
 
 
 CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
+
+
+async def require_writer(principal: CurrentPrincipal) -> Principal:
+    if principal.read_only:
+        raise ForbiddenError("This session is read-only.")
+    return principal
+
+
+Writer = Annotated[Principal, Depends(require_writer)]

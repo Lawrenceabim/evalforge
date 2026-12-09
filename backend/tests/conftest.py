@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,15 +10,23 @@ from evalforge.core.db import create_engine
 from evalforge.main import create_app
 
 
-async def _reset_database() -> None:
-    engine = create_engine(get_settings().database_url)
-    async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE users CASCADE"))
-    await engine.dispose()
+def run_sql(statement: str) -> None:
+    async def _run() -> None:
+        engine = create_engine(get_settings().database_url)
+        async with engine.begin() as conn:
+            await conn.execute(text(statement))
+        await engine.dispose()
+
+    asyncio.run(_run())
+
+
+@pytest.fixture
+def sql() -> Callable[[str], None]:
+    return run_sql
 
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    asyncio.run(_reset_database())
+    run_sql("TRUNCATE users CASCADE")
     with TestClient(create_app()) as c:
         yield c

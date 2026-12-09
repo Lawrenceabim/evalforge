@@ -29,6 +29,11 @@ class UnauthorizedError(DomainError):
     title = "Unauthorized"
 
 
+class ForbiddenError(DomainError):
+    status_code = 403
+    title = "Forbidden"
+
+
 class ConflictError(DomainError):
     status_code = 409
     title = "Conflict"
