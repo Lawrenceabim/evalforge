@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from evalforge.core.config import Settings, get_settings
 from evalforge.core.db import create_engine, create_sessionmaker
+from evalforge.core.errors import register_error_handlers  # ← new import
 from evalforge.core.middleware import request_id_middleware
 
 
@@ -27,6 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.sessionmaker = create_sessionmaker(engine)
     app.middleware("http")(request_id_middleware)
+    register_error_handlers(app)  # ← new line, right under the middleware line
 
     @app.get("/api/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:
