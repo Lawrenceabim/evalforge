@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     app_name: str = "EvalForge"
     log_level: str = "info"
+    database_url: str
 
 
 @lru_cache
