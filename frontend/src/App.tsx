@@ -1,31 +1,40 @@
-import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { Navigate, Route, Routes } from "react-router";
 
-type Health = "checking" | "ok" | "down";
+import { useMe } from "./lib/auth";
+import AuthPage from "./pages/AuthPage";
+import HomePage from "./pages/HomePage";
 
-const healthColour: Record<Health, string> = {
-  checking: "text-slate-400",
-  ok: "text-emerald-400",
-  down: "text-rose-400",
-};
+function FullScreenMessage({ text }: { text: string }) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
+      {text}
+    </main>
+  );
+}
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const me = useMe();
+  if (me.isPending) return <FullScreenMessage text="Loading…" />;
+  if (me.isError) return <FullScreenMessage text="Can't reach the API. Is the backend running?" />;
+  if (!me.data) return <Navigate to="/login" replace />;
+  return children;
+}
 
 export default function App() {
-  const [health, setHealth] = useState<Health>("checking");
-
-  useEffect(() => {
-    fetch("/api/healthz")
-      .then((response) => setHealth(response.ok ? "ok" : "down"))
-      .catch(() => setHealth("down"));
-  }, []);
-
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
-      <div className="space-y-4 text-center">
-        <h1 className="text-5xl font-bold tracking-tight">EvalForge</h1>
-        <p className="text-slate-400">Evaluate LLMs against your own datasets.</p>
-        <p className="text-sm">
-          API: <span className={healthColour[health]}>{health}</span>
-        </p>
-      </div>
-    </main>
+    <Routes>
+      <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+      <Route path="/register" element={<AuthPage key="register" mode="register" />} />
+      <Route
+        path="/"
+        element={
+          <RequireAuth>
+            <HomePage />
+          </RequireAuth>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
