@@ -1,3 +1,4 @@
+import { Check, X } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import RunStatusBadge from "../components/RunStatusBadge";
@@ -19,6 +20,8 @@ export default function RunPage() {
   const r = run.data;
   const done = r.completed_count + r.failed_count;
   const percent = r.item_count > 0 ? Math.round((done / r.item_count) * 100) : 100;
+  const scored = results.data?.filter((result) => result.passed !== null).length ?? 0;
+  const score = scored > 0 ? Math.round((r.passed_count / scored) * 100) : null;
 
   return (
     <div className="space-y-6">
@@ -35,6 +38,16 @@ export default function RunPage() {
           {r.params.temperature != null && ` · temperature ${r.params.temperature}`}
         </p>
       </div>
+
+      {score !== null && (
+        <div className="flex items-baseline gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <span className="text-4xl font-bold">{score}%</span>
+          <span className="text-slate-400">
+            {r.passed_count} of {scored} passed ·{" "}
+            {r.scorer === "exact_match" ? "exact match" : "contains"}
+          </span>
+        </div>
+      )}
 
       <div className="space-y-2">
         <div className="flex justify-between text-sm text-slate-400">
@@ -71,6 +84,7 @@ export default function RunPage() {
                 <th className="px-4 py-3 font-medium">Input</th>
                 <th className="px-4 py-3 font-medium">Expected</th>
                 <th className="px-4 py-3 font-medium">Output</th>
+                <th className="px-4 py-3 font-medium">Pass</th>
                 <th className="px-4 py-3 font-medium">Latency</th>
                 <th className="px-4 py-3 font-medium">Tokens</th>
               </tr>
@@ -87,6 +101,15 @@ export default function RunPage() {
                       <span className="text-rose-300">{result.error}</span>
                     )}
                     {result.status === "succeeded" && result.output}
+                  </td>
+                  <td className="px-4 py-3">
+                    {result.passed === true && (
+                      <Check aria-label="passed" className="size-5 text-emerald-400" />
+                    )}
+                    {result.passed === false && (
+                      <X aria-label="failed" className="size-5 text-rose-400" />
+                    )}
+                    {result.passed === null && <span className="text-slate-500">—</span>}
                   </td>
                   <td className="px-4 py-3 text-slate-400">
                     {result.latency_ms != null ? `${result.latency_ms} ms` : "—"}

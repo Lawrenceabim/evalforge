@@ -3,6 +3,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "./api";
 import type { Provider } from "./providerKeys";
 
+export type Scorer = "exact_match" | "contains";
+
 export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
 export type Run = {
@@ -17,6 +19,8 @@ export type Run = {
   item_count: number;
   completed_count: number;
   failed_count: number;
+  scorer: Scorer;
+  passed_count: number;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -33,6 +37,7 @@ export type RunResult = {
   latency_ms: number | null;
   input_tokens: number | null;
   output_tokens: number | null;
+  passed: boolean | null;
 };
 
 export type RunCreate = {
@@ -44,6 +49,7 @@ export type RunCreate = {
   prompt_template: string;
   temperature: number | null;
   max_tokens: number;
+  scorer: Scorer;
 };
 
 const POLL_MS = 1500;

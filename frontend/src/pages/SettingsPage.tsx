@@ -90,7 +90,7 @@ function ProviderCard({ provider, saved }: { provider: ProviderInfo; saved?: Pro
         rel="noreferrer"
         className="inline-block text-sm text-indigo-400 hover:underline"
       >
-        Get a {provider.name} key ↗
+        Get an {provider.name} API key ↗
       </a>
     </section>
   );

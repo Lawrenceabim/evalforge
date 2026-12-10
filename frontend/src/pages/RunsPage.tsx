@@ -32,6 +32,11 @@ export default function RunsPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-4 text-sm text-slate-400">
+                  {run.completed_count > 0 && (
+                    <span className="font-medium text-slate-200">
+                      {Math.round((run.passed_count / run.completed_count) * 100)}% passed
+                    </span>
+                  )}
                   <span>
                     {run.completed_count + run.failed_count}/{run.item_count}
                   </span>

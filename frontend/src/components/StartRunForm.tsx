@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useProviderKeys, type Provider } from "../lib/providerKeys";
-import { useStartRun } from "../lib/runs";
+import { useStartRun, type Scorer } from "../lib/runs";
 
 const DEFAULT_MODEL: Record<Provider, string> = {
   anthropic: "claude-haiku-5-5",
@@ -34,6 +34,7 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
   );
   const [temperature, setTemperature] = useState("");
   const [maxTokens, setMaxTokens] = useState("2048");
+  const [scorer, setScorer] = useState<Scorer>("exact_match");
 
   if (keys.isPending) return <p className="text-slate-400">Loading…</p>;
   if (chosen === null) {
@@ -63,6 +64,7 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
         prompt_template: template,
         temperature: chosen === "openai" && temperature !== "" ? Number(temperature) : null,
         max_tokens: Number(maxTokens),
+        scorer,
       },
       { onSuccess: (run) => navigate(`/runs/${run.id}`) },
     );
@@ -142,6 +144,17 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
             />
           </label>
         )}
+        <label className="space-y-1 text-sm">
+          <span className="text-slate-400">Scoring</span>
+          <select
+            value={scorer}
+            onChange={(e) => setScorer(e.target.value as Scorer)}
+            className={inputClass}
+          >
+            <option value="exact_match">Exact match (answer is the expected value)</option>
+            <option value="contains">Contains (expected value appears in the answer)</option>
+          </select>
+        </label>
         <label className="space-y-1 text-sm">
           <span className="text-slate-400">Max tokens</span>
           <input
