@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from evalforge.core.config import get_settings
+from evalforge.core.config import Settings, get_settings
 from evalforge.core.crypto import KeyDecryptionError, open_api_key
 from evalforge.core.db import create_engine, create_sessionmaker
 from evalforge.datasets.models import DatasetItem
@@ -259,32 +259,46 @@ async def stop_run(db: AsyncSession, run_id: uuid.UUID, error: str) -> None:
     )
 
 
+async def run_forever(sessions: Sessions, private_key: str, stopping: asyncio.Event) -> None:
+    """Take jobs until `stopping` is set. Used by the worker process and, on hosts with no
+    separate worker (free plans), by the API process itself (RUN_WORKER=true)."""
+    log.info("Worker started. Waiting for jobs.")
+    while not stopping.is_set():
+        try:
+            busy = await work_once(sessions, private_key)
+        except Exception:
+            # e.g. the database is briefly unreachable: log it, wait, and try again.
+            log.exception("Worker loop error.")
+            busy = False
+        if not busy:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stopping.wait(), POLL_SECONDS)
+    log.info("Worker stopped.")
+
+
+def require_private_key(settings: Settings) -> str:
+    if settings.key_encryption_private_key is None:
+        raise SystemExit("KEY_ENCRYPTION_PRIVATE_KEY is not set. The worker needs it.")
+    return settings.key_encryption_private_key.get_secret_value()
+
+
 async def main() -> None:
     settings = get_settings()
     logging.basicConfig(
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    if settings.key_encryption_private_key is None:
-        raise SystemExit("KEY_ENCRYPTION_PRIVATE_KEY is not set. The worker needs it.")
-    private_key = settings.key_encryption_private_key.get_secret_value()
+    private_key = require_private_key(settings)
 
     engine = create_engine(settings.database_url)
-    sessions = create_sessionmaker(engine)
     stopping = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stopping.set)
-
-    log.info("Worker started. Waiting for jobs.")
     try:
-        while not stopping.is_set():
-            if not await work_once(sessions, private_key):
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(stopping.wait(), POLL_SECONDS)
+        await run_forever(create_sessionmaker(engine), private_key, stopping)
     finally:
         await engine.dispose()
-        log.info("Worker stopped.")
 
 
 if __name__ == "__main__":

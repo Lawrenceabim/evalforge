@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -7,20 +8,32 @@ from sqlalchemy import text
 from evalforge.auth.router import router as auth_router
 from evalforge.core.config import Settings, get_settings
 from evalforge.core.db import create_engine, create_sessionmaker
-from evalforge.core.errors import register_error_handlers  # ← new import
+from evalforge.core.errors import register_error_handlers
 from evalforge.core.middleware import request_id_middleware
 from evalforge.datasets.router import router as datasets_router
 from evalforge.providers.router import router as providers_router
 from evalforge.runs.router import router as runs_router
+from evalforge.worker import require_private_key, run_forever
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     engine = create_engine(settings.database_url)
+    sessions = create_sessionmaker(engine)
+    # Free hosts have no separate worker process: with RUN_WORKER=true the API runs the
+    # same job loop in the background. Check the key now, so a bad config fails at boot.
+    worker_key = require_private_key(settings) if settings.run_worker else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        stopping = asyncio.Event()
+        worker = None
+        if worker_key is not None:
+            worker = asyncio.create_task(run_forever(sessions, worker_key, stopping))
         yield  # the app runs here
+        stopping.set()  # let the worker finish its current job, then stop
+        if worker is not None:
+            await worker
         await engine.dispose()  # close all pooled connections on shutdown
 
     app = FastAPI(
@@ -30,13 +43,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
-    app.state.sessionmaker = create_sessionmaker(engine)
+    app.state.sessionmaker = sessions
     app.middleware("http")(request_id_middleware)
     register_error_handlers(app)
     app.include_router(auth_router)
     app.include_router(datasets_router)
     app.include_router(providers_router)
-    app.include_router(runs_router)  # ← new line, right under the middleware line
+    app.include_router(runs_router)
 
     @app.get("/api/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:

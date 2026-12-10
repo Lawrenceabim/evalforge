@@ -1,7 +1,8 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,10 +13,32 @@ class Settings(BaseSettings):
     app_name: str = "EvalForge"
     log_level: str = "info"
     database_url: str
-    # Public half: the API uses it to encrypt provider keys. Safe to share.
     key_encryption_public_key: str
-    # Private half: only the worker sets it, so only the worker can decrypt.
     key_encryption_private_key: SecretStr | None = None
+    # Free hosts have no separate worker process, so the API can run the job loop itself.
+    run_worker: bool = False
+
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_url(cls, url: str) -> str:
+        return asyncpg_url(url)
+
+
+def asyncpg_url(url: str) -> str:
+    """Accept a plain connection string, e.g. the one Neon gives you, and make it work
+    with asyncpg: use the asyncpg driver, turn sslmode=... into ssl=..., and drop the
+    libpq-only options asyncpg doesn't understand."""
+    parts = urlsplit(url)
+    scheme = parts.scheme
+    if scheme in ("postgres", "postgresql"):
+        scheme = "postgresql+asyncpg"
+    query = []
+    for key, value in parse_qsl(parts.query):
+        if key == "sslmode":
+            query.append(("ssl", value))
+        elif key != "channel_binding":
+            query.append((key, value))
+    return urlunsplit(parts._replace(scheme=scheme, query=urlencode(query)))
 
 
 @lru_cache
