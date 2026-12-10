@@ -1,0 +1,5 @@
+{"input": {"question": "What is the capital of France?"}, "expected": "Paris", "metadata": {"difficulty": "easy"}}
+{"input": {"question": "What is the capital of Australia?"}, "expected": "Canberra", "metadata": {"difficulty": "medium"}}
+{"input": {"question": "What is the capital of Nigeria?"}, "expected": "Abuja", "metadata": {"difficulty": "medium"}}
+{"input": {"question": "What is the capital of Canada?"}, "expected": "Ottawa", "metadata": {"difficulty": "medium"}}
+{"input": {"question": "What is the capital of Myanmar?"}, "expected": "Naypyidaw", "metadata": {"difficulty": "hard"}}

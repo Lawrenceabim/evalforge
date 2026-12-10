@@ -35,7 +35,7 @@ class DatasetItem(UUIDPrimaryKey, Base):
     )
     position: Mapped[int]
     input: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    expected: Mapped[Any | None] = mapped_column(JSONB)
+    expected: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     meta: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, server_default=text("'{}'::jsonb")
     )

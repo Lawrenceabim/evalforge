@@ -56,3 +56,45 @@ def test_read_only_session_cannot_create(client: TestClient, sql: Callable[[str]
     sign_up(client)
     sql("UPDATE sessions SET read_only = true")
     assert create(client).status_code == 403
+
+
+GOOD_FILE = (
+    b'{"input": {"question": "2+2?"}, "expected": "4"}\n'
+    b"\n"
+    b'{"input": {"question": "Capital of France?"}, "expected": "Paris"}\n'
+)
+
+
+def upload(client: TestClient, dataset_id: str, content: bytes = GOOD_FILE) -> httpx.Response:
+    response: httpx.Response = client.post(
+        f"/api/datasets/{dataset_id}/versions",
+        files={"file": ("cases.jsonl", content, "application/jsonl")},
+    )
+    return response
+
+
+def test_each_upload_creates_the_next_version(client: TestClient) -> None:
+    sign_up(client)
+    dataset_id = create(client).json()["id"]
+    first = upload(client, dataset_id)
+    assert first.status_code == 201
+    assert first.json()["version"] == 1
+    assert first.json()["item_count"] == 2
+    assert upload(client, dataset_id).json()["version"] == 2
+    versions = client.get(f"/api/datasets/{dataset_id}/versions").json()
+    assert [v["version"] for v in versions] == [2, 1]
+
+
+def test_bad_file_is_422_with_line_number(client: TestClient) -> None:
+    sign_up(client)
+    dataset_id = create(client).json()["id"]
+    response = upload(client, dataset_id, b'{"input": {}}\n{"expected": "x"}\n')
+    assert response.status_code == 422
+    assert "Line 2" in response.json()["detail"]
+
+
+def test_cannot_upload_to_another_users_dataset(client: TestClient) -> None:
+    sign_up(client, "alice@evalforge.dev")
+    dataset_id = create(client).json()["id"]
+    sign_up(client, "mallory@evalforge.dev")
+    assert upload(client, dataset_id).status_code == 404
