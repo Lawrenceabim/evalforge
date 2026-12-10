@@ -1,0 +1,117 @@
+import uuid
+from collections.abc import Sequence
+
+from sqlalchemy import insert, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from evalforge.core.errors import DomainError, NotFoundError
+from evalforge.datasets.models import DatasetItem, DatasetVersion
+from evalforge.datasets.service import get_dataset
+from evalforge.jobs.queue import enqueue
+from evalforge.providers.models import ProviderKey
+from evalforge.runs.models import Run, RunResult
+from evalforge.runs.prompt import placeholders
+from evalforge.runs.schemas import ResultOut, RunCreate
+
+RUN_EVAL_JOB = "run_eval"
+
+
+class InvalidRunError(DomainError):
+    status_code = 422
+    title = "Run can't start"
+
+
+async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate) -> Run:
+    """Save the run, one pending result per item, and its job, all in one transaction."""
+    dataset = await get_dataset(db, workspace_id, body.dataset_id)
+    version = await db.scalar(
+        select(DatasetVersion).where(
+            DatasetVersion.dataset_id == dataset.id, DatasetVersion.version == body.version
+        )
+    )
+    if version is None:
+        raise NotFoundError("Version not found.")
+
+    has_key = await db.scalar(
+        select(ProviderKey.id).where(
+            ProviderKey.workspace_id == workspace_id, ProviderKey.provider == body.provider
+        )
+    )
+    if has_key is None:
+        raise InvalidRunError(f"Add your {body.provider} API key in Settings first.")
+
+    items = (
+        await db.scalars(
+            select(DatasetItem)
+            .where(DatasetItem.version_id == version.id)
+            .order_by(DatasetItem.position)
+        )
+    ).all()
+
+    # Fail fast: catch a typo'd {placeholder} now, not as 5,000 failed model calls later.
+    needed = placeholders(body.prompt_template)
+    for item in items:
+        missing = needed.difference(item.input)
+        if missing:
+            names = ", ".join(sorted(missing))
+            raise InvalidRunError(f"Item {item.position + 1} has no '{names}' in its input.")
+
+    run = Run(
+        workspace_id=workspace_id,
+        dataset_version_id=version.id,
+        name=body.name,
+        provider=body.provider,
+        model=body.model,
+        prompt_template=body.prompt_template,
+        params={"temperature": body.temperature, "max_tokens": body.max_tokens},
+        item_count=len(items),
+    )
+    db.add(run)
+    await db.flush()
+    await db.refresh(run)
+    await db.execute(
+        insert(RunResult),
+        [{"run_id": run.id, "item_id": item.id, "position": item.position} for item in items],
+    )
+    enqueue(db, RUN_EVAL_JOB, {"run_id": str(run.id)})
+    return run
+
+
+async def list_runs(db: AsyncSession, workspace_id: uuid.UUID) -> Sequence[Run]:
+    result = await db.scalars(
+        select(Run).where(Run.workspace_id == workspace_id).order_by(Run.created_at.desc())
+    )
+    return result.all()
+
+
+async def get_run(db: AsyncSession, workspace_id: uuid.UUID, run_id: uuid.UUID) -> Run:
+    run = await db.scalar(select(Run).where(Run.id == run_id, Run.workspace_id == workspace_id))
+    if run is None:
+        raise NotFoundError("Run not found.")
+    return run
+
+
+async def list_results(
+    db: AsyncSession, workspace_id: uuid.UUID, run_id: uuid.UUID
+) -> list[ResultOut]:
+    run = await get_run(db, workspace_id, run_id)
+    rows = await db.execute(
+        select(RunResult, DatasetItem)
+        .join(DatasetItem, DatasetItem.id == RunResult.item_id)
+        .where(RunResult.run_id == run.id)
+        .order_by(RunResult.position)
+    )
+    return [
+        ResultOut(
+            position=result.position,
+            input=item.input,
+            expected=item.expected,
+            status=result.status,
+            output=result.output,
+            error=result.error,
+            latency_ms=result.latency_ms,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+        )
+        for result, item in rows
+    ]

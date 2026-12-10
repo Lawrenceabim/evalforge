@@ -1,0 +1,52 @@
+import uuid
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from evalforge.providers.schemas import Provider
+
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class RunCreate(BaseModel):
+    dataset_id: uuid.UUID
+    version: int = Field(ge=1)
+    name: ShortText
+    provider: Provider
+    model: ShortText
+    prompt_template: str = Field(min_length=1, max_length=20_000)
+    temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    max_tokens: int = Field(default=512, ge=1, le=8192)
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    dataset_version_id: uuid.UUID
+    name: str
+    provider: Provider
+    model: str
+    prompt_template: str
+    params: dict[str, Any]
+    status: str
+    item_count: int
+    completed_count: int
+    failed_count: int
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    error: str | None
+
+
+class ResultOut(BaseModel):
+    position: int
+    input: dict[str, Any]
+    expected: Any
+    status: str
+    output: str | None
+    error: str | None
+    latency_ms: int | None
+    input_tokens: int | None
+    output_tokens: int | None

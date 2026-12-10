@@ -11,6 +11,7 @@ from evalforge.core.errors import register_error_handlers  # ← new import
 from evalforge.core.middleware import request_id_middleware
 from evalforge.datasets.router import router as datasets_router
 from evalforge.providers.router import router as providers_router
+from evalforge.runs.router import router as runs_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -34,7 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(auth_router)
     app.include_router(datasets_router)
-    app.include_router(providers_router)  # ← new line, right under the middleware line
+    app.include_router(providers_router)
+    app.include_router(runs_router)  # ← new line, right under the middleware line
 
     @app.get("/api/healthz", tags=["ops"])
     async def healthz() -> dict[str, str]:
