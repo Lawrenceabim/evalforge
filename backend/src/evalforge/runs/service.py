@@ -32,6 +32,9 @@ async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate)
     if version is None:
         raise NotFoundError("Version not found.")
 
+    if body.provider == "anthropic" and body.temperature is not None:
+        raise InvalidRunError("Current Claude models don't take a temperature. Leave it empty.")
+
     has_key = await db.scalar(
         select(ProviderKey.id).where(
             ProviderKey.workspace_id == workspace_id, ProviderKey.provider == body.provider

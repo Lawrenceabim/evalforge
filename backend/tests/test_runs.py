@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Any
 
-import httpx
+import httpx2 as httpx
 from fastapi.testclient import TestClient
 
 PASSWORD = "correct horse battery staple"
@@ -106,3 +106,23 @@ def test_read_only_session_cannot_start_runs(client: TestClient, sql: Callable[[
     add_key(client)
     sql("UPDATE sessions SET read_only = true")
     assert start_run(client, dataset_id).status_code == 403
+
+
+def test_claude_runs_reject_a_temperature(client: TestClient) -> None:
+    sign_up(client)
+    dataset_id = make_dataset(client)
+    client.put("/api/provider-keys", json={"provider": "anthropic", "api_key": "sk-ant-test-wxyz"})
+    response = client.post(
+        "/api/runs",
+        json={
+            "dataset_id": dataset_id,
+            "version": 1,
+            "name": "claude",
+            "provider": "anthropic",
+            "model": "claude-haiku-5-5",
+            "prompt_template": "{question}",
+            "temperature": 0.5,
+        },
+    )
+    assert response.status_code == 422
+    assert "temperature" in response.json()["detail"]

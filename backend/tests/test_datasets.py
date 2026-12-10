@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-import httpx
+import httpx2 as httpx
 from fastapi.testclient import TestClient
 
 PASSWORD = "correct horse battery staple"
