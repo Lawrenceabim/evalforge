@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Outlet, Route, Routes } from "react-router";
 
+import AppLayout from "./components/AppLayout";
 import { useMe } from "./lib/auth";
 import AuthPage from "./pages/AuthPage";
-import HomePage from "./pages/HomePage";
+import DatasetPage from "./pages/DatasetPage";
+import DatasetsPage from "./pages/DatasetsPage";
 
 function FullScreenMessage({ text }: { text: string }) {
   return (
@@ -13,12 +14,12 @@ function FullScreenMessage({ text }: { text: string }) {
   );
 }
 
-function RequireAuth({ children }: { children: ReactNode }) {
+function RequireAuth() {
   const me = useMe();
   if (me.isPending) return <FullScreenMessage text="Loading…" />;
   if (me.isError) return <FullScreenMessage text="Can't reach the API. Is the backend running?" />;
   if (!me.data) return <Navigate to="/login" replace />;
-  return children;
+  return <Outlet />;
 }
 
 export default function App() {
@@ -26,14 +27,12 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<AuthPage key="login" mode="login" />} />
       <Route path="/register" element={<AuthPage key="register" mode="register" />} />
-      <Route
-        path="/"
-        element={
-          <RequireAuth>
-            <HomePage />
-          </RequireAuth>
-        }
-      />
+      <Route element={<RequireAuth />}>
+        <Route element={<AppLayout />}>
+          <Route index element={<DatasetsPage />} />
+          <Route path="datasets/:datasetId" element={<DatasetPage />} />
+        </Route>
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
