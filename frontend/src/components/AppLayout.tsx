@@ -1,6 +1,10 @@
-import { Link, Outlet } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 
 import { useLogout, useMe } from "../lib/auth";
+
+function navClass({ isActive }: { isActive: boolean }) {
+  return isActive ? "text-slate-100" : "text-slate-400 hover:text-slate-200";
+}
 
 export default function AppLayout() {
   const me = useMe();
@@ -9,9 +13,19 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-        <Link to="/" className="font-bold">
-          EvalForge
-        </Link>
+        <div className="flex items-center gap-8">
+          <Link to="/" className="font-bold">
+            EvalForge
+          </Link>
+          <nav className="flex gap-5 text-sm">
+            <NavLink to="/" end className={navClass}>
+              Datasets
+            </NavLink>
+            <NavLink to="/settings" className={navClass}>
+              Settings
+            </NavLink>
+          </nav>
+        </div>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-slate-400">{me.data?.email}</span>
           <button

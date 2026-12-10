@@ -5,6 +5,7 @@ import { useMe } from "./lib/auth";
 import AuthPage from "./pages/AuthPage";
 import DatasetPage from "./pages/DatasetPage";
 import DatasetsPage from "./pages/DatasetsPage";
+import SettingsPage from "./pages/SettingsPage";
 
 function FullScreenMessage({ text }: { text: string }) {
   return (
@@ -31,6 +32,7 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route index element={<DatasetsPage />} />
           <Route path="datasets/:datasetId" element={<DatasetPage />} />
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
