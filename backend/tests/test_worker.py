@@ -109,10 +109,11 @@ def test_worker_answers_every_item(client: TestClient, sql: Callable[[str], Any]
     assert model.closed
     run = get_run(client, run_id)
     assert run["status"] == "succeeded"
-    assert (run["completed_count"], run["failed_count"]) == (2, 0)
+    assert (run["completed_count"], run["failed_count"], run["passed_count"]) == (2, 0, 2)
     assert run["started_at"] is not None and run["finished_at"] is not None
     results = get_results(client, run_id)
     assert [r["output"] for r in results] == ["4", "Paris"]
+    assert [r["passed"] for r in results] == [True, True]
     assert results[0]["input_tokens"] == 10
     assert results[0]["latency_ms"] is not None
     assert sql("SELECT status FROM jobs") == "done"
@@ -130,6 +131,17 @@ def test_one_failed_item_does_not_stop_the_run(client: TestClient) -> None:
     results = get_results(client, run_id)
     assert [r["status"] for r in results] == ["succeeded", "failed"]
     assert results[1]["error"] == "Rate limited."
+    assert [r["passed"] for r in results] == [True, None]  # a failed call isn't scored
+
+
+def test_wrong_answers_are_scored_as_failing(client: TestClient) -> None:
+    run_id = start_run(client)
+
+    work(FakeModel(answers={Q1: "4", Q2: "Lyon"}))
+
+    run = get_run(client, run_id)
+    assert (run["completed_count"], run["passed_count"]) == (2, 1)
+    assert [r["passed"] for r in get_results(client, run_id)] == [True, False]
 
 
 def test_a_rejected_key_stops_the_whole_run(client: TestClient, sql: Callable[[str], Any]) -> None:

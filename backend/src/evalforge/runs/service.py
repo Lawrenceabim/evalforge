@@ -67,6 +67,7 @@ async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate)
         model=body.model,
         prompt_template=body.prompt_template,
         params={"temperature": body.temperature, "max_tokens": body.max_tokens},
+        scorer=body.scorer,
         item_count=len(items),
     )
     db.add(run)
@@ -115,6 +116,7 @@ async def list_results(
             latency_ms=result.latency_ms,
             input_tokens=result.input_tokens,
             output_tokens=result.output_tokens,
+            passed=result.passed,
         )
         for result, item in rows
     ]

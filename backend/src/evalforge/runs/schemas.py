@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from evalforge.providers.schemas import Provider
+from evalforge.runs.scoring import Scorer
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
@@ -18,6 +19,7 @@ class RunCreate(BaseModel):
     prompt_template: str = Field(min_length=1, max_length=20_000)
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)  # None = model default
     max_tokens: int = Field(default=512, ge=1, le=8192)
+    scorer: Scorer = "exact_match"
 
 
 class RunOut(BaseModel):
@@ -34,6 +36,8 @@ class RunOut(BaseModel):
     item_count: int
     completed_count: int
     failed_count: int
+    scorer: Scorer
+    passed_count: int
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
@@ -50,3 +54,4 @@ class ResultOut(BaseModel):
     latency_ms: int | None
     input_tokens: int | None
     output_tokens: int | None
+    passed: bool | None

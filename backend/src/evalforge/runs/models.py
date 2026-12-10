@@ -36,6 +36,8 @@ class Run(UUIDPrimaryKey, CreatedAt, Base):
     item_count: Mapped[int]
     completed_count: Mapped[int] = mapped_column(server_default="0")
     failed_count: Mapped[int] = mapped_column(server_default="0")
+    scorer: Mapped[str] = mapped_column(String(20), server_default="exact_match")
+    passed_count: Mapped[int] = mapped_column(server_default="0")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
@@ -59,3 +61,4 @@ class RunResult(UUIDPrimaryKey, CreatedAt, Base):
     latency_ms: Mapped[int | None]
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
+    passed: Mapped[bool | None]

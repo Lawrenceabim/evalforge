@@ -29,6 +29,7 @@ from evalforge.llm import ClientFactory, LLMClient, ModelCallError, make_client
 from evalforge.providers.models import ProviderKey
 from evalforge.runs.models import Run, RunResult
 from evalforge.runs.prompt import MissingVariableError, render
+from evalforge.runs.scoring import score
 from evalforge.runs.service import RUN_EVAL_JOB
 
 log = logging.getLogger("evalforge.worker")
@@ -106,7 +107,7 @@ async def run_eval(
         )
         pending = (
             await db.execute(
-                select(RunResult.id, DatasetItem.input)
+                select(RunResult.id, DatasetItem.input, DatasetItem.expected)
                 .join(DatasetItem, DatasetItem.id == RunResult.item_id)
                 .where(RunResult.run_id == run_id, RunResult.status == "pending")
                 .order_by(RunResult.position)
@@ -128,12 +129,12 @@ async def run_eval(
     stop = asyncio.Event()
     fatal: list[str] = []
 
-    async def evaluate(result_id: uuid.UUID, inputs: dict[str, Any]) -> None:
+    async def evaluate(result_id: uuid.UUID, inputs: dict[str, Any], expected: Any) -> None:
         async with limit:
             if stop.is_set():
                 return
             try:
-                values = await ask_model(client, run, inputs)
+                values = await ask_model(client, run, inputs, expected)
             except ModelCallError as exc:  # only fatal errors get here
                 fatal.append(str(exc))
                 stop.set()
@@ -141,13 +142,17 @@ async def run_eval(
             await save_result(sessions, run_id, result_id, values)
 
     try:
-        await asyncio.gather(*(evaluate(result_id, inputs) for result_id, inputs in pending))
+        await asyncio.gather(
+            *(evaluate(result_id, inputs, expected) for result_id, inputs, expected in pending)
+        )
     finally:
         await client.close()
     await finish(sessions, run_id, fatal[0] if fatal else None)
 
 
-async def ask_model(client: LLMClient, run: Run, inputs: dict[str, Any]) -> dict[str, Any]:
+async def ask_model(
+    client: LLMClient, run: Run, inputs: dict[str, Any], expected: Any
+) -> dict[str, Any]:
     """Call the model for one item. Raises ModelCallError only if the whole run should stop."""
     try:
         prompt = render(run.prompt_template, inputs)
@@ -172,6 +177,7 @@ async def ask_model(client: LLMClient, run: Run, inputs: dict[str, Any]) -> dict
         "latency_ms": round((time.perf_counter() - started) * 1000),
         "input_tokens": answer.input_tokens,
         "output_tokens": answer.output_tokens,
+        "passed": score(run.scorer, answer.text, expected),
     }
 
 
@@ -189,6 +195,8 @@ async def save_result(
         if saved is not None:  # only count it once, even if two workers raced on it
             if values["status"] == "succeeded":
                 bump = {"completed_count": Run.completed_count + 1}
+                if values["passed"]:
+                    bump["passed_count"] = Run.passed_count + 1
             else:
                 bump = {"failed_count": Run.failed_count + 1}
             await db.execute(
