@@ -62,11 +62,14 @@ def test_starting_a_run_saves_pending_results_and_one_job(
     run = response.json()
     assert run["status"] == "queued"
     assert run["item_count"] == 2
+    assert (run["dataset_id"], run["version"]) == (dataset_id, 1)  # enough to "Run again"
+    assert client.get(f"/api/runs/{run['id']}").json()["dataset_id"] == dataset_id
     results = client.get(f"/api/runs/{run['id']}/results").json()
     assert [r["status"] for r in results] == ["pending", "pending"]
     assert [r["expected"] for r in results] == ["4", "Paris"]
     assert sql("SELECT count(*) FROM jobs WHERE kind = 'run_eval'") == 1
-    assert [r["id"] for r in client.get("/api/runs").json()] == [run["id"]]
+    listed = client.get("/api/runs").json()
+    assert [(r["id"], r["version"]) for r in listed] == [(run["id"], 1)]
 
 
 def test_run_needs_a_provider_key(client: TestClient) -> None:

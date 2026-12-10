@@ -8,7 +8,7 @@ import json
 import re
 from typing import Any, Literal
 
-Scorer = Literal["exact_match", "contains"]
+Scorer = Literal["exact_match", "contains", "llm_judge"]
 
 _WHITESPACE = re.compile(r"\s+")
 _EDGE_CHARS = " \"'`.,!?;:"

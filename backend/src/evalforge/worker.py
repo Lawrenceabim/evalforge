@@ -27,6 +27,7 @@ from evalforge.jobs.models import Job
 from evalforge.jobs.queue import claim, complete, extend_lease, fail
 from evalforge.llm import ClientFactory, LLMClient, ModelCallError, make_client
 from evalforge.providers.models import ProviderKey
+from evalforge.runs.judge import judge
 from evalforge.runs.models import Run, RunResult
 from evalforge.runs.prompt import MissingVariableError, render
 from evalforge.runs.scoring import score
@@ -87,7 +88,10 @@ async def record_crash(sessions: Sessions, job: Job, exc: Exception) -> None:
 
 
 async def run_eval(
-    sessions: Sessions, run_id: uuid.UUID, private_key: str, client_factory: ClientFactory
+    sessions: Sessions,
+    run_id: uuid.UUID,
+    private_key: str,
+    client_factory: ClientFactory,
 ) -> None:
     async with sessions() as db:
         run = await db.get(Run, run_id)
@@ -171,14 +175,23 @@ async def ask_model(
         if exc.fatal:
             raise
         return {"status": "failed", "error": str(exc)}
-    return {
+    values: dict[str, Any] = {
         "status": "succeeded",
         "output": answer.text,
         "latency_ms": round((time.perf_counter() - started) * 1000),
         "input_tokens": answer.input_tokens,
         "output_tokens": answer.output_tokens,
-        "passed": score(run.scorer, answer.text, expected),
     }
+    if run.scorer == "llm_judge":
+        if expected is None:
+            values["passed"] = None
+        else:
+            values["passed"], values["judge_reason"] = await judge(
+                client, run.model, prompt, expected, answer.text
+            )
+    else:
+        values["passed"] = score(run.scorer, answer.text, expected)
+    return values
 
 
 async def save_result(
@@ -249,7 +262,8 @@ async def stop_run(db: AsyncSession, run_id: uuid.UUID, error: str) -> None:
 async def main() -> None:
     settings = get_settings()
     logging.basicConfig(
-        level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+        level=settings.log_level.upper(),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     if settings.key_encryption_private_key is None:
         raise SystemExit("KEY_ENCRYPTION_PRIVATE_KEY is not set. The worker needs it.")

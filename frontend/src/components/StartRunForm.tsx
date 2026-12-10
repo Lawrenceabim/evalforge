@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useProviderKeys, type Provider } from "../lib/providerKeys";
-import { useStartRun, type Scorer } from "../lib/runs";
+import { useStartRun, type Run, type Scorer } from "../lib/runs";
 
 const DEFAULT_MODEL: Record<Provider, string> = {
   anthropic: "claude-haiku-5-5",
@@ -17,24 +17,43 @@ type Props = {
   version: number;
   variables: string[];
   onCancel: () => void;
+  /** Prefill every setting from an earlier run ("Run again"). */
+  initial?: Run;
 };
 
-export default function StartRunForm({ datasetId, version, variables, onCancel }: Props) {
+export default function StartRunForm({
+  datasetId,
+  version,
+  variables,
+  onCancel,
+  initial,
+}: Props) {
   const navigate = useNavigate();
   const keys = useProviderKeys();
   const start = useStartRun();
   const savedProviders = keys.data?.map((key) => key.provider) ?? [];
 
-  const [provider, setProvider] = useState<Provider | null>(null);
+  const [provider, setProvider] = useState<Provider | null>(
+    initial?.provider ?? null,
+  );
   const chosen = provider ?? savedProviders[0] ?? null;
-  const [model, setModel] = useState("");
+  const [model, setModel] = useState(initial?.model ?? "");
   const [name, setName] = useState("");
   const [template, setTemplate] = useState(
-    variables.length > 0 ? variables.map((v) => `{${v}}`).join("\n") : "",
+    initial?.prompt_template ??
+      (variables.length > 0 ? variables.map((v) => `{${v}}`).join("\n") : ""),
   );
-  const [temperature, setTemperature] = useState("");
-  const [maxTokens, setMaxTokens] = useState("2048");
-  const [scorer, setScorer] = useState<Scorer>("exact_match");
+  const [temperature, setTemperature] = useState(
+    initial?.params.temperature != null
+      ? String(initial.params.temperature)
+      : "",
+  );
+  const [maxTokens, setMaxTokens] = useState(
+    String(initial?.params.max_tokens ?? 2048),
+  );
+  const [scorer, setScorer] = useState<Scorer>(
+    initial?.scorer ?? "exact_match",
+  );
 
   if (keys.isPending) return <p className="text-slate-400">Loading…</p>;
   if (chosen === null) {
@@ -62,7 +81,10 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
         provider: chosen,
         model: modelName,
         prompt_template: template,
-        temperature: chosen === "openai" && temperature !== "" ? Number(temperature) : null,
+        temperature:
+          chosen === "openai" && temperature !== ""
+            ? Number(temperature)
+            : null,
         max_tokens: Number(maxTokens),
         scorer,
       },
@@ -75,7 +97,9 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
       onSubmit={handleSubmit}
       className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5"
     >
-      <h2 className="font-semibold">Start a run on v{version}</h2>
+      <h2 className="font-semibold">
+        {initial ? "Run again" : "Start a run"} on v{version}
+      </h2>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1 text-sm">
@@ -132,7 +156,9 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
       <div className="grid gap-4 sm:grid-cols-2">
         {chosen === "openai" && (
           <label className="space-y-1 text-sm">
-            <span className="text-slate-400">Temperature (empty = model default)</span>
+            <span className="text-slate-400">
+              Temperature (empty = model default)
+            </span>
             <input
               type="number"
               min={0}
@@ -151,9 +177,21 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
             onChange={(e) => setScorer(e.target.value as Scorer)}
             className={inputClass}
           >
-            <option value="exact_match">Exact match (answer is the expected value)</option>
-            <option value="contains">Contains (expected value appears in the answer)</option>
+            <option value="exact_match">
+              Exact match (answer is the expected value)
+            </option>
+            <option value="contains">
+              Contains (expected value appears in the answer)
+            </option>
+            <option value="llm_judge">
+              LLM judge (the same model grades each answer)
+            </option>
           </select>
+          {scorer === "llm_judge" && (
+            <span className="block text-xs text-slate-500">
+              About twice the API calls: one to answer, one to grade.
+            </span>
+          )}
         </label>
         <label className="space-y-1 text-sm">
           <span className="text-slate-400">Max tokens</span>
@@ -170,7 +208,10 @@ export default function StartRunForm({ datasetId, version, variables, onCancel }
       </div>
 
       {start.error && (
-        <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-sm text-rose-300">
+        <p
+          role="alert"
+          className="rounded-lg bg-rose-950 px-3 py-2 text-sm text-rose-300"
+        >
           {start.error.message}
         </p>
       )}

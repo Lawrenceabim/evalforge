@@ -27,6 +27,8 @@ class RunOut(BaseModel):
 
     id: uuid.UUID
     dataset_version_id: uuid.UUID
+    dataset_id: uuid.UUID
+    version: int
     name: str
     provider: Provider
     model: str
@@ -55,3 +57,4 @@ class ResultOut(BaseModel):
     input_tokens: int | None
     output_tokens: int | None
     passed: bool | None
+    judge_reason: str | None

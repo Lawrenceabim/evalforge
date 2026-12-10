@@ -1,15 +1,33 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { api } from "./api";
 import type { Provider } from "./providerKeys";
 
-export type Scorer = "exact_match" | "contains";
+export type Scorer = "exact_match" | "contains" | "llm_judge";
 
-export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+export const SCORER_LABEL: Record<Scorer, string> = {
+  exact_match: "exact match",
+  contains: "contains",
+  llm_judge: "LLM judge",
+};
+
+export type RunStatus =
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
 
 export type Run = {
   id: string;
   dataset_version_id: string;
+  dataset_id: string;
+  version: number;
   name: string;
   provider: Provider;
   model: string;
@@ -38,6 +56,7 @@ export type RunResult = {
   input_tokens: number | null;
   output_tokens: number | null;
   passed: boolean | null;
+  judge_reason: string | null;
 };
 
 export type RunCreate = {
@@ -62,7 +81,8 @@ export function useRuns() {
   return useQuery({
     queryKey: ["runs"],
     queryFn: () => api<Run[]>("/runs"),
-    refetchInterval: (query) => (query.state.data?.some(isActive) ? POLL_MS : false),
+    refetchInterval: (query) =>
+      query.state.data?.some(isActive) ? POLL_MS : false,
   });
 }
 

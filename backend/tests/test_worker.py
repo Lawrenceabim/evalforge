@@ -41,9 +41,17 @@ class FakeModel:
         self.prompts.append(prompt)
         if self.error is not None:
             raise self.error
+        if "<reference_answer>" in prompt:  # a judge call: grade by a fixed rule
+            return Completion(self.judge_verdict(prompt), input_tokens=50, output_tokens=8)
         if prompt not in self.answers:
             raise ModelCallError("Rate limited.")
         return Completion(self.answers[prompt], input_tokens=10, output_tokens=2)
+
+    def judge_verdict(self, prompt: str) -> str:
+        answer = prompt.split("<model_answer>")[1].split("</model_answer>")[0]
+        if "Paris" in answer or "4" in answer:
+            return "PASS\nThe answer matches the reference."
+        return "FAIL\nThe answer names the wrong city."
 
     async def close(self) -> None:
         self.closed = True
@@ -64,7 +72,7 @@ def work(model: FakeModel) -> bool:
     return asyncio.run(_work())
 
 
-def start_run(client: TestClient) -> str:
+def start_run(client: TestClient, scorer: str = "exact_match") -> str:
     client.cookies.clear()
     client.post("/api/auth/register", json={"email": "ada@evalforge.dev", "password": PASSWORD})
     dataset_id = client.post("/api/datasets", json={"name": "qa"}).json()["id"]
@@ -82,6 +90,7 @@ def start_run(client: TestClient) -> str:
             "provider": "openai",
             "model": "gpt-4o-mini",
             "prompt_template": "Answer briefly: {question}",
+            "scorer": scorer,
         },
     )
     assert response.status_code == 201
@@ -109,7 +118,11 @@ def test_worker_answers_every_item(client: TestClient, sql: Callable[[str], Any]
     assert model.closed
     run = get_run(client, run_id)
     assert run["status"] == "succeeded"
-    assert (run["completed_count"], run["failed_count"], run["passed_count"]) == (2, 0, 2)
+    assert (run["completed_count"], run["failed_count"], run["passed_count"]) == (
+        2,
+        0,
+        2,
+    )
     assert run["started_at"] is not None and run["finished_at"] is not None
     results = get_results(client, run_id)
     assert [r["output"] for r in results] == ["4", "Paris"]
@@ -186,3 +199,25 @@ def test_a_crash_puts_the_job_back_for_a_retry(
     assert sql("SELECT status FROM jobs") == "queued"
     assert "boom" in sql("SELECT last_error FROM jobs")
     assert get_run(client, run_id)["status"] == "running"
+
+
+def test_llm_judge_grades_each_answer(client: TestClient) -> None:
+    run_id = start_run(client, scorer="llm_judge")
+
+    work(FakeModel(answers={Q1: "The answer is **4**.", Q2: "I think it's Lyon."}))
+
+    run = get_run(client, run_id)
+    assert run["scorer"] == "llm_judge"
+    assert (run["completed_count"], run["passed_count"]) == (2, 1)
+    results = get_results(client, run_id)
+    assert [r["passed"] for r in results] == [True, False]
+    assert results[0]["judge_reason"] == "The answer matches the reference."
+    assert results[1]["judge_reason"] == "The answer names the wrong city."
+
+
+def test_other_scorers_leave_judge_reason_empty(client: TestClient) -> None:
+    run_id = start_run(client)
+
+    work(FakeModel(answers={Q1: "4", Q2: "Paris"}))
+
+    assert [r["judge_reason"] for r in get_results(client, run_id)] == [None, None]

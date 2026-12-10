@@ -26,7 +26,8 @@ async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate)
     dataset = await get_dataset(db, workspace_id, body.dataset_id)
     version = await db.scalar(
         select(DatasetVersion).where(
-            DatasetVersion.dataset_id == dataset.id, DatasetVersion.version == body.version
+            DatasetVersion.dataset_id == dataset.id,
+            DatasetVersion.version == body.version,
         )
     )
     if version is None:
@@ -37,7 +38,8 @@ async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate)
 
     has_key = await db.scalar(
         select(ProviderKey.id).where(
-            ProviderKey.workspace_id == workspace_id, ProviderKey.provider == body.provider
+            ProviderKey.workspace_id == workspace_id,
+            ProviderKey.provider == body.provider,
         )
     )
     if has_key is None:
@@ -61,7 +63,7 @@ async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate)
 
     run = Run(
         workspace_id=workspace_id,
-        dataset_version_id=version.id,
+        dataset_version=version,
         name=body.name,
         provider=body.provider,
         model=body.model,
@@ -117,6 +119,7 @@ async def list_results(
             input_tokens=result.input_tokens,
             output_tokens=result.output_tokens,
             passed=result.passed,
+            judge_reason=result.judge_reason,
         )
         for result, item in rows
     ]

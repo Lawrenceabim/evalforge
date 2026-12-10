@@ -2,11 +2,20 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from evalforge.core.db import Base, CreatedAt, UUIDPrimaryKey
+from evalforge.datasets.models import DatasetVersion
 
 
 class Run(UUIDPrimaryKey, CreatedAt, Base):
@@ -42,6 +51,17 @@ class Run(UUIDPrimaryKey, CreatedAt, Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
 
+    # Always loaded with the run (one join), so the UI can offer "Run again" on the same data.
+    dataset_version: Mapped[DatasetVersion] = relationship(lazy="joined", innerjoin=True)
+
+    @property
+    def dataset_id(self) -> uuid.UUID:
+        return self.dataset_version.dataset_id
+
+    @property
+    def version(self) -> int:
+        return self.dataset_version.version
+
 
 class RunResult(UUIDPrimaryKey, CreatedAt, Base):
     """What the model answered for one dataset item in one run."""
@@ -62,3 +82,4 @@ class RunResult(UUIDPrimaryKey, CreatedAt, Base):
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
     passed: Mapped[bool | None]
+    judge_reason: Mapped[str | None] = mapped_column(Text)
