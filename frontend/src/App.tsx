@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes } from "react-router";
 import AppLayout from "./components/AppLayout";
 import { useMe } from "./lib/auth";
 import AuthPage from "./pages/AuthPage";
+import ComparePage from "./pages/ComparePage";
 import DatasetPage from "./pages/DatasetPage";
 import DatasetsPage from "./pages/DatasetsPage";
 import RunPage from "./pages/RunPage";
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="datasets/:datasetId" element={<DatasetPage />} />
           <Route path="runs" element={<RunsPage />} />
           <Route path="runs/:runId" element={<RunPage />} />
+          <Route path="compare" element={<ComparePage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>
