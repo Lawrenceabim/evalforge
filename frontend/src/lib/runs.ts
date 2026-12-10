@@ -1,0 +1,91 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api } from "./api";
+import type { Provider } from "./providerKeys";
+
+export type RunStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export type Run = {
+  id: string;
+  dataset_version_id: string;
+  name: string;
+  provider: Provider;
+  model: string;
+  prompt_template: string;
+  params: { temperature?: number | null; max_tokens?: number };
+  status: RunStatus;
+  item_count: number;
+  completed_count: number;
+  failed_count: number;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+};
+
+export type RunResult = {
+  position: number;
+  input: Record<string, unknown>;
+  expected: unknown;
+  status: "pending" | "succeeded" | "failed";
+  output: string | null;
+  error: string | null;
+  latency_ms: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+};
+
+export type RunCreate = {
+  dataset_id: string;
+  version: number;
+  name: string;
+  provider: Provider;
+  model: string;
+  prompt_template: string;
+  temperature: number | null;
+  max_tokens: number;
+};
+
+const POLL_MS = 1500;
+
+export function isActive(run: Pick<Run, "status"> | undefined): boolean {
+  return run?.status === "queued" || run?.status === "running";
+}
+
+export function useRuns() {
+  return useQuery({
+    queryKey: ["runs"],
+    queryFn: () => api<Run[]>("/runs"),
+    refetchInterval: (query) => (query.state.data?.some(isActive) ? POLL_MS : false),
+  });
+}
+
+export function useRun(id: string) {
+  return useQuery({
+    queryKey: ["runs", id],
+    queryFn: () => api<Run>(`/runs/${id}`),
+    // Poll the small run object only while the worker is busy with it.
+    refetchInterval: (query) => (isActive(query.state.data) ? POLL_MS : false),
+  });
+}
+
+export function useRunResults(run: Run | undefined) {
+  // The key includes how many items are done, so the (bigger) results list is only
+  // refetched when the run's counters actually moved, not on every poll.
+  const done = run ? run.completed_count + run.failed_count : 0;
+  return useQuery({
+    queryKey: ["runs", run?.id, "results", done, run?.status],
+    queryFn: () => api<RunResult[]>(`/runs/${run?.id}/results`),
+    enabled: run !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useStartRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RunCreate) =>
+      api<Run>("/runs", { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["runs"] }),
+  });
+}

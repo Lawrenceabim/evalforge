@@ -21,6 +21,9 @@ export default function AppLayout() {
             <NavLink to="/" end className={navClass}>
               Datasets
             </NavLink>
+            <NavLink to="/runs" className={navClass}>
+              Runs
+            </NavLink>
             <NavLink to="/settings" className={navClass}>
               Settings
             </NavLink>

@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { Link, useParams } from "react-router";
 
+import StartRunForm from "../components/StartRunForm";
 import { useDataset, useItems, useUploadVersion, useVersions } from "../lib/datasets";
 
 function preview(value: unknown): string {
@@ -17,6 +18,7 @@ export default function DatasetPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const version = selected ?? versions.data?.[0]?.version;
   const items = useItems(datasetId, version);
+  const [startingRun, setStartingRun] = useState(false);
 
   function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -29,6 +31,7 @@ export default function DatasetPage() {
   if (dataset.isError) return <p className="text-rose-300">{dataset.error.message}</p>;
 
   const rows = items.data?.pages.flatMap((page) => page.items) ?? [];
+  const variables = rows.length > 0 ? Object.keys(rows[0].input) : [];
 
   return (
     <div className="space-y-6">
@@ -65,6 +68,15 @@ export default function DatasetPage() {
         >
           {upload.isPending ? "Uploading…" : "Upload JSONL"}
         </button>
+        {version !== undefined && rows.length > 0 && !startingRun && (
+          <button
+            type="button"
+            onClick={() => setStartingRun(true)}
+            className="rounded-lg border border-indigo-500 px-4 py-2 font-semibold text-indigo-300 hover:bg-indigo-950"
+          >
+            Start run
+          </button>
+        )}
         <input
           ref={fileInput}
           type="file"
@@ -73,6 +85,16 @@ export default function DatasetPage() {
           className="hidden"
         />
       </div>
+
+      {startingRun && version !== undefined && (
+        <StartRunForm
+          key={version}
+          datasetId={datasetId}
+          version={version}
+          variables={variables}
+          onCancel={() => setStartingRun(false)}
+        />
+      )}
 
       {upload.error && (
         <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-sm text-rose-300">

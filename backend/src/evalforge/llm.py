@@ -13,6 +13,8 @@ import openai
 
 TIMEOUT_SECONDS = 120.0
 MAX_RETRIES = 3
+# Thinking/reasoning models spend tokens before they answer, so a low limit can mean no answer.
+OUT_OF_TOKENS = "Used up max tokens before answering. Try a higher max tokens."
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,8 @@ class AnthropicClient:
         if message.stop_reason == "refusal":
             raise ModelCallError("The model declined to answer.")
         text = "".join(block.text for block in message.content if block.type == "text")
+        if not text and message.stop_reason == "max_tokens":
+            raise ModelCallError(OUT_OF_TOKENS)
         return Completion(text, message.usage.input_tokens, message.usage.output_tokens)
 
     async def close(self) -> None:
@@ -103,6 +107,8 @@ class OpenAIClient:
         choice = response.choices[0]
         if choice.finish_reason == "content_filter":
             raise ModelCallError("The model's answer was blocked by OpenAI's content filter.")
+        if not choice.message.content and choice.finish_reason == "length":
+            raise ModelCallError(OUT_OF_TOKENS)
         usage = response.usage
         return Completion(
             choice.message.content or "",
