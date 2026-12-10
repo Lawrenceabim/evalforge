@@ -98,3 +98,25 @@ def test_cannot_upload_to_another_users_dataset(client: TestClient) -> None:
     dataset_id = create(client).json()["id"]
     sign_up(client, "mallory@evalforge.dev")
     assert upload(client, dataset_id).status_code == 404
+
+
+def test_items_are_paged_with_a_cursor(client: TestClient) -> None:
+    sign_up(client)
+    dataset_id = create(client).json()["id"]
+    upload(client, dataset_id)
+    url = f"/api/datasets/{dataset_id}/versions/1/items"
+
+    first = client.get(url, params={"limit": 1}).json()
+    assert [i["expected"] for i in first["items"]] == ["4"]
+    assert first["next_cursor"] == 0
+
+    second = client.get(url, params={"limit": 1, "after": first["next_cursor"]}).json()
+    assert [i["expected"] for i in second["items"]] == ["Paris"]
+    assert second["items"][0]["metadata"] == {}
+    assert second["next_cursor"] is None
+
+
+def test_missing_version_is_404(client: TestClient) -> None:
+    sign_up(client)
+    dataset_id = create(client).json()["id"]
+    assert client.get(f"/api/datasets/{dataset_id}/versions/99/items").status_code == 404

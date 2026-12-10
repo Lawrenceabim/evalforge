@@ -1,12 +1,13 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, UploadFile, status
+from fastapi import APIRouter, Query, UploadFile, status
 
 from evalforge.auth.deps import Writer
 from evalforge.core.deps import DB
 from evalforge.datasets import service
 from evalforge.datasets.jsonl import MAX_UPLOAD_BYTES, parse_upload
-from evalforge.datasets.schemas import DatasetCreate, DatasetOut, VersionOut
+from evalforge.datasets.schemas import DatasetCreate, DatasetOut, ItemOut, ItemPage, VersionOut
 from evalforge.workspaces.deps import CurrentWorkspace
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
@@ -49,3 +50,18 @@ async def list_versions(
 ) -> list[VersionOut]:
     versions = await service.list_versions(db, workspace.id, dataset_id)
     return [VersionOut.model_validate(v) for v in versions]
+
+
+@router.get("/{dataset_id}/versions/{version}/items")
+async def list_items(
+    dataset_id: uuid.UUID,
+    version: int,
+    workspace: CurrentWorkspace,
+    db: DB,
+    after: Annotated[int | None, Query(ge=0)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> ItemPage:
+    items, next_cursor = await service.list_items(
+        db, workspace.id, dataset_id, version, after=after, limit=limit
+    )
+    return ItemPage(items=[ItemOut.model_validate(i) for i in items], next_cursor=next_cursor)

@@ -84,3 +84,31 @@ async def list_versions(
         .order_by(DatasetVersion.version.desc())
     )
     return result.all()
+
+
+async def list_items(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    version_number: int,
+    *,
+    after: int | None,
+    limit: int,
+) -> tuple[Sequence[DatasetItem], int | None]:
+    dataset = await get_dataset(db, workspace_id, dataset_id)
+    version = await db.scalar(
+        select(DatasetVersion).where(
+            DatasetVersion.dataset_id == dataset.id, DatasetVersion.version == version_number
+        )
+    )
+    if version is None:
+        raise NotFoundError("Version not found.")
+
+    query = select(DatasetItem).where(DatasetItem.version_id == version.id)
+    if after is not None:
+        query = query.where(DatasetItem.position > after)
+    rows = (await db.scalars(query.order_by(DatasetItem.position).limit(limit + 1))).all()
+
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    return page, (page[-1].position if has_more else None)
