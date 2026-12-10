@@ -32,7 +32,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+asyncpg://evalforge:evalforge@localhost:5432/evalforge
-
+      KEY_ENCRYPTION_PUBLIC_KEY: XC681QIz1LciaCmpWHLYZSjLhkXhaRBa2Ozop5NdOnE=
     steps:
       - uses: actions/checkout@v6
 
