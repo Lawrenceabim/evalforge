@@ -1,15 +1,15 @@
 """add scoring columns
 
-Revision ID: d1a8ec9d0e1a
+Revision ID: fc7731c608a8
 Revises: 9e0156619f81
-Create Date: 2026-12-10 16:23:10.980800
+Create Date: 2026-12-10 16:25:55.264799
 
 """
 
 from collections.abc import Sequence
 
 # revision identifiers, used by Alembic.
-revision: str = "d1a8ec9d0e1a"
+revision: str = "fc7731c608a8"
 down_revision: str | Sequence[str] | None = "9e0156619f81"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
