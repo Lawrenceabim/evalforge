@@ -5,6 +5,7 @@ The worker has the private key, so it is the only place a key is ever decrypted.
 """
 
 import base64
+import binascii
 import json
 import uuid
 
@@ -22,6 +23,35 @@ def generate_keypair() -> tuple[str, str]:
     public_b64 = base64.b64encode(bytes(private.public_key)).decode()
     private_b64 = base64.b64encode(bytes(private)).decode()
     return public_b64, private_b64
+
+
+def check_keypair(public_key_b64: str, private_key_b64: str | None) -> None:
+    """Fail fast on a malformed or mismatched key, e.g. one cut short while copying.
+
+    Raises ValueError with a message that never contains the key itself.
+    """
+    public = _decode_key("KEY_ENCRYPTION_PUBLIC_KEY", public_key_b64)
+    if private_key_b64 is None:
+        return
+    private = _decode_key("KEY_ENCRYPTION_PRIVATE_KEY", private_key_b64)
+    if bytes(PrivateKey(private).public_key) != public:
+        raise ValueError(
+            "KEY_ENCRYPTION_PUBLIC_KEY and KEY_ENCRYPTION_PRIVATE_KEY are not a pair. "
+            "Generate a new pair and set both."
+        )
+
+
+def _decode_key(name: str, value: str) -> bytes:
+    try:
+        raw = base64.b64decode(value.strip(), validate=True)
+    except (binascii.Error, ValueError):
+        raw = b""
+    if len(raw) != 32:
+        raise ValueError(
+            f"{name} isn't a valid key. It should be 44 characters of base64 ending in '='. "
+            "Copy the whole value again."
+        )
+    return raw
 
 
 def seal_api_key(public_key_b64: str, workspace_id: uuid.UUID, api_key: str) -> bytes:

@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from evalforge.auth.router import router as auth_router
 from evalforge.core.config import Settings, get_settings
+from evalforge.core.crypto import check_keypair
 from evalforge.core.db import create_engine, create_sessionmaker
 from evalforge.core.errors import register_error_handlers
 from evalforge.core.middleware import request_id_middleware
@@ -18,6 +19,15 @@ from evalforge.worker import require_private_key, run_forever
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # A broken key should stop the deploy now, not fail every run later.
+    try:
+        private = settings.key_encryption_private_key
+        check_keypair(
+            settings.key_encryption_public_key,
+            private.get_secret_value() if private else None,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
     engine = create_engine(settings.database_url)
     sessions = create_sessionmaker(engine)
     # Free hosts have no separate worker process: with RUN_WORKER=true the API runs the

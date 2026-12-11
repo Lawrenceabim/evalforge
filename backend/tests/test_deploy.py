@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from evalforge.core.config import Settings, asyncpg_url, get_settings
+from evalforge.core.crypto import generate_keypair
 from evalforge.main import create_app
 
 
@@ -35,3 +36,27 @@ def test_the_worker_inside_the_api_needs_the_private_key() -> None:
     values["key_encryption_private_key"] = None
     with pytest.raises(SystemExit, match="KEY_ENCRYPTION_PRIVATE_KEY"):
         create_app(Settings(**values))
+
+
+def _settings(**changes: object) -> Settings:
+    return Settings(**{**get_settings().model_dump(), **changes})
+
+
+def test_a_key_cut_short_stops_the_app_at_startup() -> None:
+    private = get_settings().key_encryption_private_key
+    assert private is not None
+    cut = private.get_secret_value().rstrip("=")[:-1]
+    with pytest.raises(SystemExit, match="KEY_ENCRYPTION_PRIVATE_KEY isn't a valid key") as info:
+        create_app(_settings(key_encryption_private_key=cut))
+    assert cut not in str(info.value)  # never echo a secret into the logs
+
+
+def test_keys_from_two_different_pairs_are_rejected() -> None:
+    _, other_private = generate_keypair()
+    with pytest.raises(SystemExit, match="not a pair"):
+        create_app(_settings(key_encryption_private_key=other_private))
+
+
+def test_a_bad_public_key_is_rejected() -> None:
+    with pytest.raises(SystemExit, match="KEY_ENCRYPTION_PUBLIC_KEY"):
+        create_app(_settings(key_encryption_public_key="not-a-key"))

@@ -20,7 +20,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from evalforge.core.config import Settings, get_settings
-from evalforge.core.crypto import KeyDecryptionError, open_api_key
+from evalforge.core.crypto import KeyDecryptionError, check_keypair, open_api_key
 from evalforge.core.db import create_engine, create_sessionmaker
 from evalforge.datasets.models import DatasetItem
 from evalforge.jobs.models import Job
@@ -279,7 +279,12 @@ async def run_forever(sessions: Sessions, private_key: str, stopping: asyncio.Ev
 def require_private_key(settings: Settings) -> str:
     if settings.key_encryption_private_key is None:
         raise SystemExit("KEY_ENCRYPTION_PRIVATE_KEY is not set. The worker needs it.")
-    return settings.key_encryption_private_key.get_secret_value()
+    private_key = settings.key_encryption_private_key.get_secret_value()
+    try:
+        check_keypair(settings.key_encryption_public_key, private_key)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    return private_key
 
 
 async def main() -> None:
