@@ -1,14 +1,17 @@
+import { Database, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
+import { Alert, Button, Empty, Loading, PageHeader } from "../components/ui";
+import { useMe } from "../lib/auth";
 import { useCreateDataset, useDatasets } from "../lib/datasets";
-
-const inputClass =
-  "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-indigo-500";
+import { relativeTime } from "../lib/stats";
 
 export default function DatasetsPage() {
+  const me = useMe();
   const datasets = useDatasets();
   const create = useCreateDataset();
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
 
@@ -20,86 +23,103 @@ export default function DatasetsPage() {
         onSuccess: () => {
           setName("");
           setDescription("");
+          setOpen(false);
         },
       },
     );
   }
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold">Datasets</h1>
-        <p className="mt-1 text-slate-400">
-          Test cases to run models against. Every upload becomes a new, frozen version.
-        </p>
-      </div>
+    <>
+      <PageHeader
+        eyebrow="workspace"
+        title="Datasets"
+        description="Test cases to run models against. Every upload becomes a new, frozen version, so a run can always be reproduced."
+        actions={
+          !open &&
+          !me.data?.read_only && (
+            <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
+              <Plus className="size-3.5" /> New dataset
+            </Button>
+          )
+        }
+      />
 
-      <form
-        onSubmit={handleSubmit}
-        className="grid gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:grid-cols-[1fr_2fr_auto]"
-      >
-        <input
-          required
-          maxLength={100}
-          placeholder="Name, e.g. world-capitals"
-          aria-label="Dataset name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-        />
-        <input
-          maxLength={2000}
-          placeholder="Description (optional)"
-          aria-label="Description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className={inputClass}
-        />
-        <button
-          type="submit"
-          disabled={create.isPending}
-          className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-50"
+      {open && (
+        <form
+          onSubmit={handleSubmit}
+          className="panel animate-rise grid gap-3 p-4 sm:grid-cols-[1fr_2fr_auto_auto]"
         >
-          Create
-        </button>
-        {create.error && (
-          <p role="alert" className="text-sm text-rose-300 sm:col-span-3">
-            {create.error.message}
-          </p>
-        )}
-      </form>
+          <input
+            autoFocus
+            required
+            maxLength={100}
+            placeholder="name, e.g. world-capitals"
+            aria-label="Dataset name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="field font-mono"
+          />
+          <input
+            maxLength={2000}
+            placeholder="Description (optional)"
+            aria-label="Description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="field"
+          />
+          <Button type="submit" variant="primary" disabled={create.isPending}>
+            Create
+          </Button>
+          <Button variant="ghost" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          {create.error && (
+            <div className="sm:col-span-4">
+              <Alert>{create.error.message}</Alert>
+            </div>
+          )}
+        </form>
+      )}
 
-      {datasets.isPending && <p className="text-slate-400">Loading…</p>}
-      {datasets.isError && <p className="text-rose-300">{datasets.error.message}</p>}
+      {datasets.isPending && <Loading />}
+      {datasets.isError && <Alert>{datasets.error.message}</Alert>}
 
       {datasets.data?.length === 0 && (
-        <p className="rounded-2xl border border-dashed border-slate-800 p-10 text-center text-slate-400">
-          No datasets yet. Create your first one above.
-        </p>
+        <Empty>No datasets yet. Create one, then upload a JSONL file of test cases.</Empty>
       )}
 
       {datasets.data && datasets.data.length > 0 && (
-        <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800">
-          {datasets.data.map((dataset) => (
-            <li key={dataset.id}>
-              <Link
-                to={`/datasets/${dataset.id}`}
-                className="flex items-center justify-between px-5 py-4 hover:bg-slate-900"
-              >
-                <div>
-                  <p className="font-semibold">{dataset.name}</p>
-                  {dataset.description && (
-                    <p className="text-sm text-slate-400">{dataset.description}</p>
-                  )}
-                </div>
-                <span className="text-sm text-slate-500">
-                  {new Date(dataset.created_at).toLocaleDateString()}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <section className="panel animate-rise overflow-hidden">
+          <div className="label-caps grid grid-cols-[1fr_8rem] gap-4 border-b border-line px-4 py-2">
+            <span>name</span>
+            <span className="text-right">created</span>
+          </div>
+          <ul className="divide-y divide-line">
+            {datasets.data.map((dataset) => (
+              <li key={dataset.id}>
+                <Link
+                  to={`/datasets/${dataset.id}`}
+                  className="group grid grid-cols-[1fr_8rem] items-center gap-4 px-4 py-3 transition hover:bg-raised/50"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Database className="size-4 shrink-0 text-mute group-hover:text-accent" />
+                    <div className="min-w-0">
+                      <p className="num truncate text-sm text-fg">{dataset.name}</p>
+                      {dataset.description && (
+                        <p className="truncate text-xs text-dim">{dataset.description}</p>
+                      )}
+                    </div>
+                  </div>
+                  <span className="num text-right text-[11px] text-mute">
+                    {relativeTime(dataset.created_at)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-    </div>
+    </>
   );
 }

@@ -1,14 +1,129 @@
-import { Check, RotateCcw, X } from "lucide-react";
-import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router";
 
 import RunStatusBadge from "../components/RunStatusBadge";
 import StartRunForm from "../components/StartRunForm";
-import { isActive, SCORER_LABEL, useRun, useRunResults } from "../lib/runs";
+import { Alert, Button, Kbd, Loading, PageHeader, ScoreBar, Stat } from "../components/ui";
+import { isActive, SCORER_LABEL, useRun, useRunResults, type RunResult } from "../lib/runs";
+import {
+  duration,
+  percentile,
+  preview,
+  VERDICT_CELL,
+  verdictOf,
+  type Verdict,
+} from "../lib/stats";
 
-function preview(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  return typeof value === "string" ? value : JSON.stringify(value);
+type Filter = "all" | "pass" | "fail" | "error";
+
+const VERDICT_TEXT: Record<Verdict, string> = {
+  pass: "text-pass border-pass/40 bg-pass/10",
+  fail: "text-fail border-fail/40 bg-fail/10",
+  error: "text-fail border-fail/40",
+  pending: "text-dim border-line-strong",
+  unscored: "text-dim border-line-strong",
+};
+
+function VerdictChip({ verdict }: { verdict: Verdict }) {
+  return (
+    <span className={`num rounded border px-1.5 py-0.5 text-[10px] uppercase ${VERDICT_TEXT[verdict]}`}>
+      {verdict}
+    </span>
+  );
+}
+
+function Field({ label, children, mono = false }: { label: string; children: string; mono?: boolean }) {
+  return (
+    <div className="space-y-1">
+      <div className="label-caps">{label}</div>
+      <pre
+        className={`max-h-48 overflow-auto rounded-md border border-line bg-base px-3 py-2 text-xs whitespace-pre-wrap ${
+          mono ? "font-mono text-dim" : "font-sans text-fg"
+        }`}
+      >
+        {children}
+      </pre>
+    </div>
+  );
+}
+
+function outputText(result: RunResult): string {
+  if (result.status === "failed") return result.error ?? "Unknown error";
+  if (result.status === "pending") return "…";
+  return result.output ?? "";
+}
+
+function Inspector({
+  result,
+  index,
+  count,
+  onStep,
+}: {
+  result: RunResult | undefined;
+  index: number;
+  count: number;
+  onStep: (delta: number) => void;
+}) {
+  if (!result) {
+    return <p className="p-5 text-sm text-mute">Results appear here as the worker grades them.</p>;
+  }
+  const verdict = verdictOf(result);
+  return (
+    <div className="space-y-4 p-4">
+      <div className="flex items-center gap-2">
+        <span className="num text-sm text-fg">#{result.position + 1}</span>
+        <VerdictChip verdict={verdict} />
+        <span className="num ml-auto text-[11px] text-mute">
+          {index + 1}/{count}
+        </span>
+        <button
+          type="button"
+          aria-label="Previous item"
+          onClick={() => onStep(-1)}
+          className="rounded p-1 text-mute hover:bg-raised hover:text-fg"
+        >
+          <ChevronLeft className="size-4" />
+        </button>
+        <button
+          type="button"
+          aria-label="Next item"
+          onClick={() => onStep(1)}
+          className="rounded p-1 text-mute hover:bg-raised hover:text-fg"
+        >
+          <ChevronRight className="size-4" />
+        </button>
+      </div>
+
+      <Field label="input" mono>
+        {preview(result.input)}
+      </Field>
+      <Field label="expected">{preview(result.expected)}</Field>
+      <Field label={result.status === "failed" ? "error" : "output"}>{outputText(result)}</Field>
+
+      {result.judge_reason && (
+        <div className="space-y-1">
+          <div className="label-caps">judge says</div>
+          <p
+            className={`border-l-2 pl-3 text-sm text-dim italic ${
+              verdict === "pass" ? "border-pass" : "border-fail"
+            }`}
+          >
+            {result.judge_reason}
+          </p>
+        </div>
+      )}
+
+      <div className="num flex gap-4 border-t border-line pt-3 text-[11px] text-mute">
+        <span>{result.latency_ms != null ? `${result.latency_ms} ms` : "— ms"}</span>
+        <span>
+          {result.input_tokens != null
+            ? `${result.input_tokens} → ${result.output_tokens ?? 0} tok`
+            : "— tok"}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export default function RunPage() {
@@ -16,43 +131,78 @@ export default function RunPage() {
   const run = useRun(runId);
   const results = useRunResults(run.data);
   const [again, setAgain] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
 
-  if (run.isPending) return <p className="text-slate-400">Loading…</p>;
-  if (run.isError) return <p className="text-rose-300">{run.error.message}</p>;
+  const rows = results.data;
+  // Until the user picks one, inspect the first miss: that's usually what you came to see.
+  const firstMiss = rows?.find((x) => ["fail", "error"].includes(verdictOf(x)));
+  const selected = picked ?? firstMiss?.position ?? rows?.[0]?.position ?? null;
+  const index = rows ? rows.findIndex((x) => x.position === selected) : -1;
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const el = event.target as HTMLElement;
+      if (!rows || rows.length === 0) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
+      const delta = ({ j: 1, ArrowRight: 1, k: -1, ArrowLeft: -1 } as Record<string, number>)[
+        event.key
+      ];
+      if (!delta) return;
+      setPicked(rows[(Math.max(index, 0) + delta + rows.length) % rows.length].position);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [rows, index]);
+
+  if (run.isPending) return <Loading />;
+  if (run.isError) return <Alert>{run.error.message}</Alert>;
 
   const r = run.data;
+  const all = rows ?? [];
   const done = r.completed_count + r.failed_count;
-  const percent =
-    r.item_count > 0 ? Math.round((done / r.item_count) * 100) : 100;
-  const scored =
-    results.data?.filter((result) => result.passed !== null).length ?? 0;
+  const scored = all.filter((x) => x.passed !== null).length;
   const score = scored > 0 ? Math.round((r.passed_count / scored) * 100) : null;
+  const latencies = all.flatMap((x) => (x.latency_ms != null ? [x.latency_ms] : []));
+  const maxLatency = Math.max(1, ...latencies);
+  const tokensIn = all.reduce((n, x) => n + (x.input_tokens ?? 0), 0);
+  const tokensOut = all.reduce((n, x) => n + (x.output_tokens ?? 0), 0);
+  const counts: Partial<Record<Verdict, number>> = {};
+  for (const x of all) counts[verdictOf(x)] = (counts[verdictOf(x)] ?? 0) + 1;
+  const shown = filter === "all" ? all : all.filter((x) => verdictOf(x) === filter);
+  const step = (delta: number) => {
+    if (all.length === 0) return;
+    setPicked(all[(Math.max(index, 0) + delta + all.length) % all.length].position);
+  };
+  const p50 = percentile(latencies, 50);
+  const p95 = percentile(latencies, 95);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link to="/runs" className="text-sm text-indigo-400 hover:underline">
-          ← All runs
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">{r.name}</h1>
-          <RunStatusBadge status={r.status} />
-          {!isActive(r) && !again && (
-            <button
-              type="button"
-              onClick={() => setAgain(true)}
-              className="ml-auto inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800"
-            >
-              <RotateCcw className="size-4" /> Run again
-            </button>
-          )}
-        </div>
-        <p className="mt-1 text-sm text-slate-400">
-          {r.provider} · {r.model} · max {r.params.max_tokens ?? "?"} tokens
-          {r.params.temperature != null &&
-            ` · temperature ${r.params.temperature}`}
-        </p>
-      </div>
+    <>
+      <PageHeader
+        back={{ to: "/runs", label: "All runs" }}
+        eyebrow={
+          <span className="flex items-center gap-3">
+            run · {r.id.slice(0, 8)} <RunStatusBadge status={r.status} />
+          </span>
+        }
+        title={r.name}
+        description={
+          <span className="num text-xs">
+            {r.provider}/{r.model} · {SCORER_LABEL[r.scorer]} · dataset v{r.version} · max{" "}
+            {r.params.max_tokens ?? "?"} tok
+            {r.params.temperature != null && ` · temp ${r.params.temperature}`}
+          </span>
+        }
+        actions={
+          !isActive(r) &&
+          !again && (
+            <Button size="sm" onClick={() => setAgain(true)}>
+              <RotateCcw className="size-3.5" /> Run again
+            </Button>
+          )
+        }
+      />
 
       {again && (
         <StartRunForm
@@ -65,117 +215,181 @@ export default function RunPage() {
         />
       )}
 
-      {score !== null && (
-        <div className="flex items-baseline gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-5">
-          <span className="text-4xl font-bold">{score}%</span>
-          <span className="text-slate-400">
-            {r.passed_count} of {scored} passed · {SCORER_LABEL[r.scorer]}
-          </span>
-        </div>
-      )}
+      {r.error && <Alert>{r.error}</Alert>}
 
-      <div className="space-y-2">
-        <div className="flex justify-between text-sm text-slate-400">
+      <div className="animate-rise space-y-2">
+        <div className="num flex justify-between text-[11px] text-mute">
           <span>
-            {done} of {r.item_count} done · {r.completed_count} answered ·{" "}
-            {r.failed_count} failed
+            {done}/{r.item_count} items · {r.completed_count} answered · {r.failed_count} errored
           </span>
-          <span>{percent}%</span>
+          {isActive(r) && <span className="text-accent">grading…</span>}
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-          <div
-            className="h-full bg-indigo-500 transition-all"
-            style={{ width: `${percent}%` }}
-          />
-        </div>
+        <ScoreBar
+          passed={r.passed_count}
+          failed={r.completed_count - r.passed_count}
+          errored={r.failed_count}
+          total={r.item_count}
+          className="h-1"
+        />
       </div>
 
-      {r.error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-rose-950 px-3 py-2 text-sm text-rose-300"
-        >
-          {r.error}
-        </p>
-      )}
+      <div className="animate-rise grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat
+          label="score"
+          value={score === null ? "—" : `${score}%`}
+          sub={`${r.passed_count}/${scored} passed`}
+          tone={score === null ? "fg" : score >= 50 ? "pass" : "fail"}
+        />
+        <Stat label="errors" value={r.failed_count} tone={r.failed_count > 0 ? "fail" : "fg"} />
+        <Stat
+          label="latency p50"
+          value={p50 === null ? "—" : `${p50} ms`}
+          sub={`p95 ${p95 ?? "—"} ms`}
+        />
+        <Stat
+          label="tokens"
+          value={(tokensIn + tokensOut).toLocaleString()}
+          sub={`${tokensIn} in · ${tokensOut} out`}
+        />
+        <Stat label="wall time" value={duration(r.started_at, r.finished_at) ?? "—"} />
+      </div>
 
-      <details className="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm">
-        <summary className="cursor-pointer text-slate-400">
-          Prompt template
-        </summary>
-        <pre className="mt-3 whitespace-pre-wrap font-mono text-xs">
+      <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
+        <section className="panel animate-rise space-y-5 self-start p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="label-caps">items · one cell each</span>
+            <span className="num flex flex-wrap items-center gap-3 text-[11px] text-mute">
+              {(["pass", "fail", "error", "pending"] as const).map((v) => (
+                <span key={v} className="inline-flex items-center gap-1.5">
+                  <span className={`size-2.5 rounded-[2px] ${VERDICT_CELL[v]}`} /> {v}{" "}
+                  {counts[v] ?? 0}
+                </span>
+              ))}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {all.map((x) => (
+              <button
+                key={x.position}
+                type="button"
+                title={`#${x.position + 1} · ${verdictOf(x)}${x.latency_ms != null ? ` · ${x.latency_ms} ms` : ""}`}
+                aria-label={`Item ${x.position + 1}, ${verdictOf(x)}`}
+                onClick={() => setPicked(x.position)}
+                className={`size-4 rounded-[3px] transition hover:scale-125 ${VERDICT_CELL[verdictOf(x)]} ${
+                  x.position === selected ? "ring-2 ring-accent ring-offset-2 ring-offset-panel" : ""
+                }`}
+              />
+            ))}
+          </div>
+
+          {latencies.length > 0 && (
+            <div className="space-y-1.5">
+              <span className="label-caps">latency per item · max {maxLatency} ms</span>
+              <div className="flex h-14 items-end gap-px">
+                {all.map((x) => (
+                  <div
+                    key={x.position}
+                    onClick={() => setPicked(x.position)}
+                    className={`min-w-0.5 flex-1 cursor-pointer rounded-t-[1px] transition-all ${
+                      x.position === selected
+                        ? "bg-accent"
+                        : verdictOf(x) === "pass"
+                          ? "bg-pass/50"
+                          : "bg-fail/50"
+                    }`}
+                    style={{ height: `${Math.max(4, ((x.latency_ms ?? 0) / maxLatency) * 100)}%` }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          <p className="num flex items-center gap-2 text-[11px] text-mute">
+            <Kbd>j</Kbd>
+            <Kbd>k</Kbd> step through items
+          </p>
+        </section>
+
+        <aside className="panel animate-rise self-start lg:sticky lg:top-6">
+          <Inspector
+            result={index >= 0 ? all[index] : undefined}
+            index={Math.max(index, 0)}
+            count={all.length}
+            onStep={step}
+          />
+        </aside>
+      </div>
+
+      <details className="panel px-4 py-3 text-sm">
+        <summary className="label-caps cursor-pointer">prompt template</summary>
+        <pre className="mt-3 font-mono text-xs whitespace-pre-wrap text-dim">
           {r.prompt_template}
         </pre>
       </details>
 
-      {results.data && (
-        <div className="overflow-x-auto rounded-2xl border border-slate-800">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-900 text-slate-400">
-              <tr>
-                <th className="px-4 py-3 font-medium">#</th>
-                <th className="px-4 py-3 font-medium">Input</th>
-                <th className="px-4 py-3 font-medium">Expected</th>
-                <th className="px-4 py-3 font-medium">Output</th>
-                <th className="px-4 py-3 font-medium">Pass</th>
-                <th className="px-4 py-3 font-medium">Latency</th>
-                <th className="px-4 py-3 font-medium">Tokens</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800">
-              {results.data.map((result) => (
-                <tr key={result.position} className="align-top">
-                  <td className="px-4 py-3 text-slate-500">
-                    {result.position + 1}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {preview(result.input)}
-                  </td>
-                  <td className="px-4 py-3">{preview(result.expected)}</td>
-                  <td className="max-w-md px-4 py-3 whitespace-pre-wrap">
-                    {result.status === "pending" && (
-                      <span className="text-slate-500">…</span>
-                    )}
-                    {result.status === "failed" && (
-                      <span className="text-rose-300">{result.error}</span>
-                    )}
-                    {result.status === "succeeded" && result.output}
-                  </td>
-                  <td className="px-4 py-3">
-                    {result.passed === true && (
-                      <Check
-                        aria-label="passed"
-                        className="size-5 text-emerald-400"
-                      />
-                    )}
-                    {result.passed === false && (
-                      <X aria-label="failed" className="size-5 text-rose-400" />
-                    )}
-                    {result.passed === null && (
-                      <span className="text-slate-500">—</span>
-                    )}
-                    {result.judge_reason && (
-                      <p className="mt-1 max-w-xs text-xs text-slate-400">
-                        {result.judge_reason}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400">
-                    {result.latency_ms != null
-                      ? `${result.latency_ms} ms`
-                      : "—"}
-                  </td>
-                  <td className="px-4 py-3 text-slate-400">
-                    {result.input_tokens != null
-                      ? `${result.input_tokens} → ${result.output_tokens ?? 0}`
-                      : "—"}
-                  </td>
+      {all.length > 0 && (
+        <section className="panel overflow-hidden">
+          <div className="flex gap-1 border-b border-line px-3 py-2">
+            {(["all", "pass", "fail", "error"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFilter(f)}
+                className={`num rounded px-2.5 py-1 text-[11px] uppercase transition ${
+                  filter === f ? "bg-raised text-fg" : "text-mute hover:text-dim"
+                }`}
+              >
+                {f} {f === "all" ? all.length : (counts[f] ?? 0)}
+              </button>
+            ))}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="label-caps">
+                <tr className="border-b border-line">
+                  <th className="px-4 py-2 font-normal">#</th>
+                  <th className="px-4 py-2 font-normal">input</th>
+                  <th className="px-4 py-2 font-normal">expected</th>
+                  <th className="px-4 py-2 font-normal">output</th>
+                  <th className="px-4 py-2 font-normal">verdict</th>
+                  <th className="px-4 py-2 text-right font-normal">ms</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {shown.map((x) => (
+                  <tr
+                    key={x.position}
+                    onClick={() => setPicked(x.position)}
+                    className={`cursor-pointer align-top transition ${
+                      x.position === selected ? "bg-accent/5" : "hover:bg-raised/50"
+                    }`}
+                  >
+                    <td className="num px-4 py-2.5 text-xs text-mute">{x.position + 1}</td>
+                    <td className="max-w-56 truncate px-4 py-2.5 font-mono text-xs text-dim">
+                      {preview(x.input)}
+                    </td>
+                    <td className="max-w-40 truncate px-4 py-2.5">{preview(x.expected)}</td>
+                    <td className="max-w-80 truncate px-4 py-2.5 text-dim">
+                      {x.status === "failed" ? (
+                        <span className="text-fail">{x.error}</span>
+                      ) : (
+                        (x.output ?? "…")
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <VerdictChip verdict={verdictOf(x)} />
+                    </td>
+                    <td className="num px-4 py-2.5 text-right text-xs text-mute">
+                      {x.latency_ms ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
-    </div>
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import { Alert, Button, Loading, PageHeader } from "../components/ui";
 import {
   useDeleteProviderKey,
   useProviderKeys,
@@ -12,17 +13,25 @@ type ProviderInfo = { id: Provider; name: string; placeholder: string; keysUrl: 
 
 const PROVIDERS: ProviderInfo[] = [
   {
-    id: "openai",
-    name: "OpenAI",
-    placeholder: "sk-...",
-    keysUrl: "https://platform.openai.com/api-keys",
-  },
-  {
     id: "anthropic",
     name: "Anthropic",
     placeholder: "sk-ant-...",
     keysUrl: "https://console.anthropic.com/settings/keys",
   },
+  {
+    id: "openai",
+    name: "OpenAI",
+    placeholder: "sk-...",
+    keysUrl: "https://platform.openai.com/api-keys",
+  },
+];
+
+/** How a key travels: sealed with a public key on the way in, opened only by the worker. */
+const FLOW = [
+  { step: "browser", note: "you paste it once" },
+  { step: "api", note: "seals with public key" },
+  { step: "postgres", note: "stores ciphertext" },
+  { step: "worker", note: "opens with private key" },
 ];
 
 function ProviderCard({ provider, saved }: { provider: ProviderInfo; saved?: ProviderKey }) {
@@ -37,27 +46,23 @@ function ProviderCard({ provider, saved }: { provider: ProviderInfo; saved?: Pro
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="font-semibold">{provider.name}</h2>
-          <p className="text-sm text-slate-400">
-            {saved ? `Saved key ending in …${saved.last_four}` : "No key saved yet"}
-          </p>
+    <section className="panel animate-rise space-y-4 p-4">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className={`size-2 rounded-full ${saved ? "bg-pass" : "bg-line-strong"}`} />
+          <h2 className="font-medium">{provider.name}</h2>
+          <span className="num text-[11px] text-mute">
+            {saved ? `sealed · …${saved.last_four}` : "no key"}
+          </span>
         </div>
         {saved && (
-          <button
-            type="button"
-            onClick={() => remove.mutate(saved.id)}
-            disabled={remove.isPending}
-            className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm hover:bg-slate-800 disabled:opacity-50"
-          >
+          <Button size="sm" variant="ghost" onClick={() => remove.mutate(saved.id)} disabled={remove.isPending}>
             Remove
-          </button>
+          </Button>
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="flex gap-3">
+      <form onSubmit={handleSubmit} className="flex gap-2">
         <input
           type="password"
           required
@@ -67,28 +72,20 @@ function ProviderCard({ provider, saved }: { provider: ProviderInfo; saved?: Pro
           placeholder={saved ? "Paste a new key to replace it" : provider.placeholder}
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
-          className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm outline-none focus:border-indigo-500"
+          className="field flex-1 font-mono"
         />
-        <button
-          type="submit"
-          disabled={save.isPending}
-          className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-50"
-        >
-          {save.isPending ? "Saving…" : "Save"}
-        </button>
+        <Button type="submit" variant="primary" disabled={save.isPending}>
+          {save.isPending ? "Sealing…" : "Save"}
+        </Button>
       </form>
 
-      {error && (
-        <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-sm text-rose-300">
-          {error.message}
-        </p>
-      )}
+      {error && <Alert>{error.message}</Alert>}
 
       <a
         href={provider.keysUrl}
         target="_blank"
         rel="noreferrer"
-        className="inline-block text-sm text-indigo-400 hover:underline"
+        className="inline-block text-xs text-dim hover:text-accent"
       >
         Get an {provider.name} API key ↗
       </a>
@@ -100,25 +97,40 @@ export default function SettingsPage() {
   const keys = useProviderKeys();
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="mt-1 text-slate-400">
-          Your model provider keys. They are encrypted before they are stored, are never shown
-          again, and are only used to run your evals.
-        </p>
+    <>
+      <PageHeader
+        eyebrow="settings"
+        title="API keys"
+        description="Bring your own key. It's encrypted before it's stored, never shown again, and only the worker can decrypt it."
+      />
+
+      <div className="panel animate-rise overflow-x-auto p-4">
+        <div className="flex min-w-max items-center gap-2">
+          {FLOW.map((f, i) => (
+            <div key={f.step} className="flex items-center gap-2">
+              <div className="rounded-md border border-line bg-base px-3 py-2">
+                <p className="num text-xs text-fg">{f.step}</p>
+                <p className="text-[11px] text-mute">{f.note}</p>
+              </div>
+              {i < FLOW.length - 1 && <span className="num text-mute">──▶</span>}
+            </div>
+          ))}
+        </div>
       </div>
 
-      {keys.isPending && <p className="text-slate-400">Loading…</p>}
-      {keys.isError && <p className="text-rose-300">{keys.error.message}</p>}
-      {keys.data &&
-        PROVIDERS.map((provider) => (
-          <ProviderCard
-            key={provider.id}
-            provider={provider}
-            saved={keys.data.find((k) => k.provider === provider.id)}
-          />
-        ))}
-    </div>
+      {keys.isPending && <Loading />}
+      {keys.isError && <Alert>{keys.error.message}</Alert>}
+      {keys.data && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {PROVIDERS.map((provider) => (
+            <ProviderCard
+              key={provider.id}
+              provider={provider}
+              saved={keys.data.find((k) => k.provider === provider.id)}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }

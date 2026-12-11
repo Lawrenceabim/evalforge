@@ -3,14 +3,18 @@ import { Link, useNavigate } from "react-router";
 
 import { useProviderKeys, type Provider } from "../lib/providerKeys";
 import { useStartRun, type Run, type Scorer } from "../lib/runs";
+import { Alert, Button, Empty, Loading } from "./ui";
 
 const DEFAULT_MODEL: Record<Provider, string> = {
   anthropic: "claude-haiku-5-5",
   openai: "gpt-5-mini",
 };
 
-const inputClass =
-  "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 focus:border-indigo-500 focus:outline-none";
+const SCORERS: { id: Scorer; name: string; note: string }[] = [
+  { id: "exact_match", name: "exact_match", note: "answer equals the expected value" },
+  { id: "contains", name: "contains", note: "expected value appears as a whole word" },
+  { id: "llm_judge", name: "llm_judge", note: "the model grades each answer, ~2× calls" },
+];
 
 type Props = {
   datasetId: string;
@@ -21,21 +25,13 @@ type Props = {
   initial?: Run;
 };
 
-export default function StartRunForm({
-  datasetId,
-  version,
-  variables,
-  onCancel,
-  initial,
-}: Props) {
+export default function StartRunForm({ datasetId, version, variables, onCancel, initial }: Props) {
   const navigate = useNavigate();
   const keys = useProviderKeys();
   const start = useStartRun();
   const savedProviders = keys.data?.map((key) => key.provider) ?? [];
 
-  const [provider, setProvider] = useState<Provider | null>(
-    initial?.provider ?? null,
-  );
+  const [provider, setProvider] = useState<Provider | null>(initial?.provider ?? null);
   const chosen = provider ?? savedProviders[0] ?? null;
   const [model, setModel] = useState(initial?.model ?? "");
   const [name, setName] = useState("");
@@ -44,27 +40,21 @@ export default function StartRunForm({
       (variables.length > 0 ? variables.map((v) => `{${v}}`).join("\n") : ""),
   );
   const [temperature, setTemperature] = useState(
-    initial?.params.temperature != null
-      ? String(initial.params.temperature)
-      : "",
+    initial?.params.temperature != null ? String(initial.params.temperature) : "",
   );
-  const [maxTokens, setMaxTokens] = useState(
-    String(initial?.params.max_tokens ?? 2048),
-  );
-  const [scorer, setScorer] = useState<Scorer>(
-    initial?.scorer ?? "exact_match",
-  );
+  const [maxTokens, setMaxTokens] = useState(String(initial?.params.max_tokens ?? 2048));
+  const [scorer, setScorer] = useState<Scorer>(initial?.scorer ?? "exact_match");
 
-  if (keys.isPending) return <p className="text-slate-400">Loading…</p>;
+  if (keys.isPending) return <Loading />;
   if (chosen === null) {
     return (
-      <p className="rounded-2xl border border-dashed border-slate-800 p-6 text-slate-400">
+      <Empty>
         Add an OpenAI or Anthropic API key in{" "}
-        <Link to="/settings" className="text-indigo-400 hover:underline">
-          Settings
+        <Link to="/settings" className="text-accent hover:underline">
+          API keys
         </Link>{" "}
         before starting a run.
-      </p>
+      </Empty>
     );
   }
 
@@ -81,10 +71,7 @@ export default function StartRunForm({
         provider: chosen,
         model: modelName,
         prompt_template: template,
-        temperature:
-          chosen === "openai" && temperature !== ""
-            ? Number(temperature)
-            : null,
+        temperature: chosen === "openai" && temperature !== "" ? Number(temperature) : null,
         max_tokens: Number(maxTokens),
         scorer,
       },
@@ -93,108 +80,100 @@ export default function StartRunForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5"
-    >
-      <h2 className="font-semibold">
-        {initial ? "Run again" : "Start a run"} on v{version}
-      </h2>
+    <form onSubmit={handleSubmit} className="panel animate-rise space-y-5 p-5">
+      <div className="flex items-center justify-between">
+        <h2 className="font-medium">{initial ? "Run again" : "New run"}</h2>
+        <span className="num text-[11px] text-mute">dataset v{version}</span>
+      </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-1 text-sm">
-          <span className="text-slate-400">Provider</span>
-          <select
-            value={chosen}
-            onChange={(e) => setProvider(e.target.value as Provider)}
-            className={inputClass}
-          >
+      <div className="grid gap-4 sm:grid-cols-[auto_1fr_1fr]">
+        <div className="space-y-1.5">
+          <span className="label-caps">provider</span>
+          <div className="flex gap-1 rounded-md border border-line-strong bg-base p-1">
             {savedProviders.map((p) => (
-              <option key={p} value={p}>
-                {p === "openai" ? "OpenAI" : "Anthropic"}
-              </option>
+              <button
+                key={p}
+                type="button"
+                onClick={() => setProvider(p)}
+                className={`num rounded px-3 py-1 text-xs transition ${
+                  p === chosen ? "bg-raised text-accent" : "text-mute hover:text-dim"
+                }`}
+              >
+                {p}
+              </button>
             ))}
-          </select>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="text-slate-400">Model</span>
+          </div>
+        </div>
+        <label className="space-y-1.5">
+          <span className="label-caps">model</span>
           <input
             value={model}
             onChange={(e) => setModel(e.target.value)}
             placeholder={DEFAULT_MODEL[chosen]}
-            className={inputClass}
+            className="field font-mono"
           />
         </label>
-        <label className="space-y-1 text-sm sm:col-span-2">
-          <span className="text-slate-400">Run name (optional)</span>
+        <label className="space-y-1.5">
+          <span className="label-caps">run name · optional</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={`${modelName} on v${version}`}
             maxLength={100}
-            className={inputClass}
+            className="field"
           />
         </label>
       </div>
 
-      <label className="block space-y-1 text-sm">
-        <span className="text-slate-400">Prompt template</span>
+      <label className="block space-y-1.5">
+        <span className="label-caps">prompt template</span>
         <textarea
           value={template}
           onChange={(e) => setTemplate(e.target.value)}
           rows={5}
           required
-          className={`${inputClass} font-mono text-xs`}
+          className="field font-mono text-xs leading-relaxed"
         />
         {variables.length > 0 && (
-          <span className="block text-xs text-slate-500">
-            Each item fills in: {variables.map((v) => `{${v}}`).join(", ")}
+          <span className="block text-xs text-mute">
+            Each item fills in:{" "}
+            {variables.map((v) => (
+              <code key={v} className="mr-1 font-mono text-accent">{`{${v}}`}</code>
+            ))}
           </span>
         )}
       </label>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {chosen === "openai" && (
-          <label className="space-y-1 text-sm">
-            <span className="text-slate-400">
-              Temperature (empty = model default)
-            </span>
-            <input
-              type="number"
-              min={0}
-              max={2}
-              step={0.1}
-              value={temperature}
-              onChange={(e) => setTemperature(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-        )}
-        <label className="space-y-1 text-sm">
-          <span className="text-slate-400">Scoring</span>
-          <select
-            value={scorer}
-            onChange={(e) => setScorer(e.target.value as Scorer)}
-            className={inputClass}
-          >
-            <option value="exact_match">
-              Exact match (answer is the expected value)
-            </option>
-            <option value="contains">
-              Contains (expected value appears in the answer)
-            </option>
-            <option value="llm_judge">
-              LLM judge (the same model grades each answer)
-            </option>
-          </select>
-          {scorer === "llm_judge" && (
-            <span className="block text-xs text-slate-500">
-              About twice the API calls: one to answer, one to grade.
-            </span>
-          )}
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="text-slate-400">Max tokens</span>
+      <fieldset className="space-y-1.5">
+        <legend className="label-caps mb-1.5">scorer</legend>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {SCORERS.map((s) => (
+            <label
+              key={s.id}
+              className={`cursor-pointer rounded-md border px-3 py-2.5 transition ${
+                scorer === s.id ? "border-accent bg-accent/5" : "border-line-strong hover:border-mute"
+              }`}
+            >
+              <input
+                type="radio"
+                name="scorer"
+                value={s.id}
+                checked={scorer === s.id}
+                onChange={() => setScorer(s.id)}
+                className="sr-only"
+              />
+              <span className={`num block text-xs ${scorer === s.id ? "text-accent" : "text-fg"}`}>
+                {s.name}
+              </span>
+              <span className="block text-[11px] text-mute">{s.note}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="grid gap-4 sm:grid-cols-4">
+        <label className="space-y-1.5">
+          <span className="label-caps">max tokens</span>
           <input
             type="number"
             min={1}
@@ -202,35 +181,35 @@ export default function StartRunForm({
             value={maxTokens}
             onChange={(e) => setMaxTokens(e.target.value)}
             required
-            className={inputClass}
+            className="field num"
           />
         </label>
+        {chosen === "openai" && (
+          <label className="space-y-1.5">
+            <span className="label-caps">temperature</span>
+            <input
+              type="number"
+              min={0}
+              max={2}
+              step={0.1}
+              placeholder="default"
+              value={temperature}
+              onChange={(e) => setTemperature(e.target.value)}
+              className="field num"
+            />
+          </label>
+        )}
       </div>
 
-      {start.error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-rose-950 px-3 py-2 text-sm text-rose-300"
-        >
-          {start.error.message}
-        </p>
-      )}
+      {start.error && <Alert>{start.error.message}</Alert>}
 
-      <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={start.isPending}
-          className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-50"
-        >
+      <div className="flex gap-2 border-t border-line pt-4">
+        <Button type="submit" variant="primary" disabled={start.isPending}>
           {start.isPending ? "Starting…" : "Start run"}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-slate-700 px-4 py-2 hover:bg-slate-800"
-        >
+        </Button>
+        <Button variant="ghost" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

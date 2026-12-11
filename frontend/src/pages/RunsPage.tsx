@@ -3,15 +3,17 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import RunStatusBadge from "../components/RunStatusBadge";
-import { useRuns } from "../lib/runs";
+import { Alert, Button, Empty, Loading, PageHeader, ScoreBar, Stat } from "../components/ui";
+import { isActive, SCORER_LABEL, useRuns } from "../lib/runs";
+import { relativeTime, scorePct } from "../lib/stats";
 
 export default function RunsPage() {
   const runs = useRuns();
   const navigate = useNavigate();
   const [picked, setPicked] = useState<string[]>([]);
 
-  if (runs.isPending) return <p className="text-slate-400">Loading…</p>;
-  if (runs.isError) return <p className="text-rose-300">{runs.error.message}</p>;
+  if (runs.isPending) return <Loading />;
+  if (runs.isError) return <Alert>{runs.error.message}</Alert>;
 
   function toggle(id: string) {
     // Keep at most two: ticking a third drops the oldest pick.
@@ -20,77 +22,128 @@ export default function RunsPage() {
     );
   }
 
-  const [first, second] = picked.map((id) => runs.data?.find((r) => r.id === id));
+  const [first, second] = picked.map((id) => runs.data.find((r) => r.id === id));
   const sameData =
     first !== undefined &&
     second !== undefined &&
     first.dataset_version_id === second.dataset_version_id;
 
+  const scores = runs.data.map(scorePct).filter((s): s is number => s !== null);
+  const mean = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+  const items = runs.data.reduce((n, r) => n + r.completed_count + r.failed_count, 0);
+  const active = runs.data.filter(isActive).length;
+
+  let hint = "Tick two runs on the same dataset version to compare them";
+  if (picked.length === 2 && !sameData) hint = "Those two used different dataset versions";
+  if (sameData) hint = "Ready to compare";
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Runs</h1>
-        {runs.data.length > 1 && (
-          <div className="flex items-center gap-3 text-sm">
-            {picked.length === 2 && !sameData && (
-              <span className="text-amber-300">Pick two runs on the same dataset version</span>
-            )}
-            {picked.length < 2 && (
-              <span className="text-slate-500">Tick two runs to compare them</span>
-            )}
-            <button
-              type="button"
-              disabled={!sameData}
-              onClick={() => navigate(`/compare?a=${picked[0]}&b=${picked[1]}`)}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold hover:bg-indigo-500 disabled:opacity-40"
-            >
-              <GitCompare className="size-4" /> Compare
-            </button>
-          </div>
-        )}
-      </div>
+    <>
+      <PageHeader
+        eyebrow="workspace"
+        title="Runs"
+        description="Every run is one model, one prompt and one scorer over a frozen dataset version."
+      />
+
+      {runs.data.length > 0 && (
+        <div className="animate-rise grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="runs" value={runs.data.length} />
+          <Stat label="mean score" value={mean === null ? "—" : `${mean}%`} tone="accent" />
+          <Stat label="items graded" value={items.toLocaleString()} />
+          <Stat
+            label="active"
+            value={active}
+            sub={active > 0 ? "worker is busy" : "queue idle"}
+            tone={active > 0 ? "accent" : "fg"}
+          />
+        </div>
+      )}
 
       {runs.data.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-800 p-10 text-center text-slate-400">
-          No runs yet. Open a dataset and press "Start run".
-        </p>
+        <Empty>No runs yet. Open a dataset and press Start run.</Empty>
       ) : (
-        <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800">
-          {runs.data.map((run) => (
-            <li key={run.id} className="flex items-center hover:bg-slate-900">
-              <input
-                type="checkbox"
-                aria-label={`Compare ${run.name}`}
-                checked={picked.includes(run.id)}
-                onChange={() => toggle(run.id)}
-                className="ml-5 size-4 accent-indigo-500"
-              />
-              <Link
-                to={`/runs/${run.id}`}
-                className="flex flex-1 items-center justify-between gap-4 px-5 py-4"
-              >
-                <div>
-                  <p className="font-medium">{run.name}</p>
-                  <p className="text-sm text-slate-400">
-                    {run.model} · {new Date(run.created_at).toLocaleString()}
-                  </p>
-                </div>
-                <div className="flex items-center gap-4 text-sm text-slate-400">
-                  {run.completed_count > 0 && (
-                    <span className="font-medium text-slate-200">
-                      {Math.round((run.passed_count / run.completed_count) * 100)}% passed
-                    </span>
-                  )}
-                  <span>
-                    {run.completed_count + run.failed_count}/{run.item_count}
+        <section className="panel animate-rise overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+            <span className={`text-xs ${picked.length === 2 && !sameData ? "text-accent" : "text-mute"}`}>
+              {hint}
+            </span>
+            <Button
+              size="sm"
+              variant={sameData ? "primary" : "outline"}
+              disabled={!sameData}
+              onClick={() => navigate(`/compare?a=${picked[0]}&b=${picked[1]}`)}
+            >
+              <GitCompare className="size-3.5" /> Compare {picked.length}/2
+            </Button>
+          </div>
+
+          <div className="label-caps hidden grid-cols-[2rem_1fr_7rem_10rem_4rem_6rem_6rem] gap-4 border-b border-line px-4 py-2 md:grid">
+            <span />
+            <span>run</span>
+            <span>scorer</span>
+            <span>results</span>
+            <span className="text-right">score</span>
+            <span>status</span>
+            <span className="text-right">started</span>
+          </div>
+
+          <ul className="divide-y divide-line">
+            {runs.data.map((run) => {
+              const score = scorePct(run);
+              const checked = picked.includes(run.id);
+              return (
+                <li
+                  key={run.id}
+                  className={`grid grid-cols-[2rem_1fr] items-center gap-x-4 gap-y-2 px-4 py-3 transition md:grid-cols-[2rem_1fr_7rem_10rem_4rem_6rem_6rem] ${
+                    checked ? "bg-accent/5" : "hover:bg-raised/50"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Compare ${run.name}`}
+                    checked={checked}
+                    onChange={() => toggle(run.id)}
+                    className="size-3.5 accent-accent"
+                  />
+                  <Link to={`/runs/${run.id}`} className="min-w-0">
+                    <p className="truncate text-sm font-medium hover:text-accent">{run.name}</p>
+                    <p className="num truncate text-[11px] text-mute">
+                      {run.provider}/{run.model} · v{run.version}
+                    </p>
+                  </Link>
+                  <span className="num col-start-2 text-xs text-dim md:col-start-auto">
+                    {SCORER_LABEL[run.scorer]}
                   </span>
-                  <RunStatusBadge status={run.status} />
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <div className="col-start-2 space-y-1 md:col-start-auto">
+                    <ScoreBar
+                      passed={run.passed_count}
+                      failed={run.completed_count - run.passed_count}
+                      errored={run.failed_count}
+                      total={run.item_count}
+                    />
+                    <p className="num text-[11px] text-mute">
+                      {run.completed_count + run.failed_count}/{run.item_count} done
+                    </p>
+                  </div>
+                  <span
+                    className={`num col-start-2 text-lg md:col-start-auto md:text-right ${
+                      score === null ? "text-mute" : score >= 50 ? "text-pass" : "text-fail"
+                    }`}
+                  >
+                    {score === null ? "—" : `${score}%`}
+                  </span>
+                  <span className="col-start-2 md:col-start-auto">
+                    <RunStatusBadge status={run.status} />
+                  </span>
+                  <span className="num col-start-2 text-[11px] text-mute md:col-start-auto md:text-right">
+                    {relativeTime(run.created_at)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
-    </div>
+    </>
   );
 }

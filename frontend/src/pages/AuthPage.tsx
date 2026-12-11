@@ -1,21 +1,24 @@
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, GitBranch } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router";
 
+import Logo from "../components/Logo";
+import PipelineField from "../components/PipelineField";
+import { Alert, Button } from "../components/ui";
 import { useDemo, useLogin, useMe, useRegister } from "../lib/auth";
 
 type Mode = "login" | "register";
 
 const copy = {
   login: {
-    title: "Welcome back",
+    title: "Log in",
     button: "Log in",
     prompt: "No account yet?",
     link: "/register",
     linkLabel: "Sign up",
   },
   register: {
-    title: "Create your account",
+    title: "Create an account",
     button: "Sign up",
     prompt: "Already have an account?",
     link: "/login",
@@ -23,8 +26,68 @@ const copy = {
   },
 } as const;
 
-const inputClass =
-  "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 outline-none focus:border-indigo-500";
+/** The real numbers from the demo account: same answers, three scorers. */
+const SCORERS = [
+  { name: "exact_match", score: 0, note: '"The capital is Paris." ≠ "Paris"' },
+  { name: "contains", score: 100, note: "expected value found as a whole word" },
+  { name: "llm_judge", score: 100, note: "a model grades it and says why" },
+];
+
+function Hero() {
+  return (
+    <section className="flex flex-col justify-between gap-12 p-8 lg:p-14">
+      <Logo />
+      <div className="animate-rise max-w-xl space-y-5">
+        <p className="label-caps text-accent!">LLM evaluation workbench</p>
+        <h1 className="text-4xl leading-[1.1] font-semibold tracking-tight lg:text-5xl">
+          Know the moment your prompt gets worse.
+        </h1>
+        <p className="text-dim">
+          Version your test cases, run them against Claude or GPT with your own key, and score
+          every answer by exact match, contains, or an LLM judge that explains its verdict.
+        </p>
+        <div className="panel relative h-44 overflow-hidden">
+          <PipelineField mode="hero" />
+          <span className="label-caps absolute right-3 bottom-2">simulated · 72% pass</span>
+        </div>
+        <div className="panel divide-y divide-line">
+          <div className="flex items-center justify-between px-4 py-2">
+            <span className="label-caps">same 5 answers · 3 scorers</span>
+            <span className="label-caps">score</span>
+          </div>
+          {SCORERS.map((s) => (
+            <div key={s.name} className="grid grid-cols-[7.5rem_1fr_3rem] items-center gap-4 px-4 py-2.5">
+              <span className="num text-xs text-fg">{s.name}</span>
+              <div className="space-y-1">
+                <div className="h-1 overflow-hidden rounded-full bg-pending">
+                  <div
+                    className={s.score > 50 ? "h-full bg-pass" : "h-full bg-fail"}
+                    style={{ width: `${Math.max(s.score, 3)}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-mute">{s.note}</p>
+              </div>
+              <span className={`num text-right text-sm ${s.score > 50 ? "text-pass" : "text-fail"}`}>
+                {s.score}%
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="num flex items-center gap-3 text-[11px] text-mute">
+        FastAPI · Postgres job queue · React
+        <a
+          href="https://github.com/Lawrenceabim/evalforge"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-dim hover:text-accent"
+        >
+          <GitBranch className="size-3.5" /> source
+        </a>
+      </p>
+    </section>
+  );
+}
 
 export default function AuthPage({ mode }: { mode: Mode }) {
   const me = useMe();
@@ -45,97 +108,97 @@ export default function AuthPage({ mode }: { mode: Mode }) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-slate-100">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-xl"
-      >
-        <div>
-          <p className="text-sm font-semibold text-indigo-400">EvalForge</p>
-          <h1 className="mt-1 text-2xl font-bold">{text.title}</h1>
-        </div>
+    <main className="relative isolate grid min-h-screen lg:grid-cols-[1.2fr_1fr]">
+      <PipelineField />
+      <Hero />
 
-        <label className="block space-y-1">
-          <span className="text-sm text-slate-300">Email</span>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={inputClass}
-          />
-        </label>
-
-        <label className="block space-y-1">
-          <span className="text-sm text-slate-300">Password</span>
-          <div className="relative">
-            <input
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={mode === "register" ? 12 : undefined}
-              autoComplete={mode === "register" ? "new-password" : "current-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={`${inputClass} pr-10`}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((shown) => !shown)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-200"
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-          {mode === "register" && (
-            <span className="text-xs text-slate-500">At least 12 characters.</span>
-          )}
-        </label>
-
-        {mutation.error && (
-          <p role="alert" className="rounded-lg bg-rose-950 px-3 py-2 text-sm text-rose-300">
-            {mutation.error.message}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={mutation.isPending}
-          className="w-full rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-50"
-        >
-          {mutation.isPending ? "Please wait…" : text.button}
-        </button>
-
-        <p className="text-center text-sm text-slate-400">
-          {text.prompt}{" "}
-          <Link to={text.link} className="text-indigo-400 hover:underline">
-            {text.linkLabel}
-          </Link>
-        </p>
-
-        {mode === "login" && (
-          <div className="space-y-2 border-t border-slate-800 pt-5">
-            <button
-              type="button"
-              onClick={() => demo.mutate()}
-              disabled={demo.isPending}
-              className="w-full rounded-lg border border-slate-700 py-2 font-semibold hover:bg-slate-800 disabled:opacity-50"
-            >
-              {demo.isPending ? "Opening the demo…" : "Try the demo"}
-            </button>
-            <p className="text-center text-xs text-slate-500">
-              Read-only: browse real runs and scores without signing up.
-            </p>
-            {demo.error && (
-              <p role="alert" className="text-center text-sm text-rose-300">
-                {demo.error.message}
+      <section className="flex items-center justify-center p-6 lg:border-l lg:border-line lg:bg-base/60">
+        <div className="animate-rise w-full max-w-sm space-y-6">
+          {mode === "login" && (
+            <div className="panel space-y-3 p-5">
+              <div className="flex items-center justify-between">
+                <span className="label-caps">no sign-up</span>
+                <span className="num text-[11px] text-pass">● read-only</span>
+              </div>
+              <p className="text-sm text-dim">
+                Browse real datasets, runs and judge verdicts in a shared demo account.
               </p>
-            )}
-          </div>
-        )}
-      </form>
+              <Button
+                variant="primary"
+                className="w-full"
+                onClick={() => demo.mutate()}
+                disabled={demo.isPending}
+              >
+                {demo.isPending ? "Opening the demo…" : "Try the demo"}
+                <ArrowRight className="size-4" />
+              </Button>
+              {demo.error && <Alert>{demo.error.message}</Alert>}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-lg font-semibold">{text.title}</h2>
+              <p className="text-xs text-dim">
+                {text.prompt}{" "}
+                <Link to={text.link} className="text-accent hover:underline">
+                  {text.linkLabel}
+                </Link>
+              </p>
+            </div>
+
+            <label className="block space-y-1.5">
+              <span className="label-caps">Email</span>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="field"
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="label-caps">Password</span>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={mode === "register" ? 12 : undefined}
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="field pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((shown) => !shown)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-mute hover:text-fg"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {mode === "register" && (
+                <span className="text-xs text-mute">At least 12 characters.</span>
+              )}
+            </label>
+
+            {mutation.error && <Alert>{mutation.error.message}</Alert>}
+
+            <Button
+              type="submit"
+              variant={mode === "login" ? "outline" : "primary"}
+              className="w-full"
+              disabled={mutation.isPending}
+            >
+              {mutation.isPending ? "Please wait…" : text.button}
+            </Button>
+          </form>
+        </div>
+      </section>
     </main>
   );
 }

@@ -12,8 +12,9 @@ import SettingsPage from "./pages/SettingsPage";
 
 function FullScreenMessage({ text }: { text: string }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
+    <main className="num flex min-h-screen items-center justify-center text-xs text-dim">
       {text}
+      <span className="animate-blink">_</span>
     </main>
   );
 }

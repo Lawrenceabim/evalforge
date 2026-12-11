@@ -1,65 +1,66 @@
-import { Check, X } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import {
-  SCORER_LABEL,
-  useRun,
-  useRunResults,
-  type Run,
-  type RunResult,
-} from "../lib/runs";
+import { Alert, Empty, Loading, PageHeader, Toggle } from "../components/ui";
+import { SCORER_LABEL, useRun, useRunResults, type Run, type RunResult } from "../lib/runs";
+import { preview, VERDICT_CELL, verdictOf } from "../lib/stats";
 
-function preview(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
-function scoreOf(results: RunResult[]): { passed: number; scored: number } {
+function scoreOf(results: RunResult[]): { passed: number; scored: number; pct: number | null } {
   const scored = results.filter((r) => r.passed !== null);
-  return { passed: scored.filter((r) => r.passed).length, scored: scored.length };
+  const passed = scored.filter((r) => r.passed).length;
+  return {
+    passed,
+    scored: scored.length,
+    pct: scored.length > 0 ? Math.round((passed / scored.length) * 100) : null,
+  };
 }
 
-function RunCard({ label, run, results }: { label: string; run: Run; results: RunResult[] }) {
-  const { passed, scored } = scoreOf(results);
+function RunCard({ label, run, results }: { label: "A" | "B"; run: Run; results: RunResult[] }) {
+  const { passed, scored, pct } = scoreOf(results);
   return (
-    <Link
-      to={`/runs/${run.id}`}
-      className="block rounded-2xl border border-slate-800 bg-slate-900 p-5 hover:border-slate-700"
-    >
-      <p className="text-xs font-semibold tracking-wide text-indigo-400">{label}</p>
-      <p className="mt-1 font-medium">{run.name}</p>
-      <p className="text-sm text-slate-400">
-        {run.model} · {SCORER_LABEL[run.scorer]}
+    <Link to={`/runs/${run.id}`} className="panel group block p-4 transition hover:border-line-strong">
+      <div className="flex items-center gap-2">
+        <span className="num grid size-5 place-items-center rounded bg-raised text-[11px] text-accent">
+          {label}
+        </span>
+        <span className="truncate text-sm font-medium group-hover:text-accent">{run.name}</span>
+      </div>
+      <p className="num mt-1 truncate text-[11px] text-mute">
+        {run.provider}/{run.model} · {SCORER_LABEL[run.scorer]}
       </p>
-      <p className="mt-3 text-3xl font-bold">
-        {scored > 0 ? `${Math.round((passed / scored) * 100)}%` : "—"}
-      </p>
-      <p className="text-sm text-slate-400">
-        {passed} of {scored} passed
-      </p>
+      <div className="mt-4 flex items-baseline gap-2">
+        <span
+          className={`num text-4xl ${pct === null ? "text-mute" : pct >= 50 ? "text-pass" : "text-fail"}`}
+        >
+          {pct === null ? "—" : `${pct}%`}
+        </span>
+        <span className="num text-xs text-mute">
+          {passed}/{scored}
+        </span>
+      </div>
     </Link>
   );
 }
 
 function Answer({ result }: { result: RunResult | undefined }) {
-  if (!result) return <span className="text-slate-500">—</span>;
+  if (!result) return <span className="text-mute">—</span>;
+  const verdict = verdictOf(result);
   return (
-    <div className="flex gap-2">
-      <span className="mt-0.5 shrink-0">
-        {result.passed === true && <Check aria-label="passed" className="size-4 text-emerald-400" />}
-        {result.passed === false && <X aria-label="failed" className="size-4 text-rose-400" />}
-      </span>
-      <div className="min-w-0">
+    <div className="flex gap-2.5">
+      <span className={`mt-1 size-2.5 shrink-0 rounded-[2px] ${VERDICT_CELL[verdict]}`} />
+      <div className="min-w-0 space-y-1">
         <p className="whitespace-pre-wrap">
           {result.status === "failed" ? (
-            <span className="text-rose-300">{result.error}</span>
+            <span className="text-fail">{result.error}</span>
           ) : (
             (result.output ?? "…")
           )}
         </p>
         {result.judge_reason && (
-          <p className="mt-1 text-xs text-slate-400">{result.judge_reason}</p>
+          <p className="border-l border-line-strong pl-2 text-xs text-mute italic">
+            {result.judge_reason}
+          </p>
         )}
       </div>
     </div>
@@ -74,20 +75,16 @@ export default function ComparePage() {
   const resultsB = useRunResults(b.data);
   const [onlyDiffs, setOnlyDiffs] = useState(true);
 
-  if (a.isError || b.isError) {
-    return <p className="text-rose-300">{(a.error ?? b.error)?.message}</p>;
-  }
-  if (!a.data || !b.data || !resultsA.data || !resultsB.data) {
-    return <p className="text-slate-400">Loading…</p>;
-  }
+  if (a.isError || b.isError) return <Alert>{(a.error ?? b.error)?.message}</Alert>;
+  if (!a.data || !b.data || !resultsA.data || !resultsB.data) return <Loading />;
   if (a.data.dataset_version_id !== b.data.dataset_version_id) {
     return (
-      <p className="text-slate-400">
+      <Empty>
         These runs used different dataset versions, so their items can't be lined up.{" "}
-        <Link to="/runs" className="text-indigo-400 hover:underline">
+        <Link to="/runs" className="text-accent hover:underline">
           Pick two others
         </Link>
-      </p>
+      </Empty>
     );
   }
 
@@ -95,78 +92,131 @@ export default function ComparePage() {
   const rows = resultsA.data.map((left) => ({ left, right: byPosition.get(left.position) }));
   const aOnly = rows.filter((r) => r.left.passed === true && r.right?.passed === false).length;
   const bOnly = rows.filter((r) => r.left.passed === false && r.right?.passed === true).length;
-  const differs = (r: (typeof rows)[number]) =>
-    r.left.passed !== r.right?.passed || r.left.output !== r.right?.output;
+  const flipped = (r: (typeof rows)[number]) => r.left.passed !== r.right?.passed;
+  const differs = (r: (typeof rows)[number]) => flipped(r) || r.left.output !== r.right?.output;
   const shown = onlyDiffs ? rows.filter(differs) : rows;
+  const scoreA = scoreOf(resultsA.data).pct;
+  const scoreB = scoreOf(resultsB.data).pct;
+  const delta = scoreA !== null && scoreB !== null ? scoreB - scoreA : null;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link to="/runs" className="text-sm text-indigo-400 hover:underline">
-          ← All runs
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold">Compare runs</h1>
-      </div>
+    <>
+      <PageHeader
+        back={{ to: "/runs", label: "All runs" }}
+        eyebrow={`compare · dataset v${a.data.version}`}
+        title="A vs B"
+        description="Same items, two runs. Cells that changed colour are where the runs disagree."
+      />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="animate-rise grid items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
         <RunCard label="A" run={a.data} results={resultsA.data} />
+        <div className="panel flex flex-col items-center justify-center gap-1 px-6 py-3">
+          <ArrowRight className="size-4 text-mute" />
+          <span
+            className={`num text-2xl ${
+              delta === null || delta === 0 ? "text-dim" : delta > 0 ? "text-pass" : "text-fail"
+            }`}
+          >
+            {delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta}`}
+          </span>
+          <span className="label-caps">points</span>
+        </div>
         <RunCard label="B" run={b.data} results={resultsB.data} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <p className="text-slate-300">
-          Only A passed <span className="font-semibold">{aOnly}</span> · only B passed{" "}
-          <span className="font-semibold">{bOnly}</span> · different answers{" "}
-          <span className="font-semibold">{rows.filter(differs).length}</span> of {rows.length}
+      <section className="panel animate-rise space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="label-caps">item by item</span>
+          <span className="num flex flex-wrap gap-4 text-[11px] text-mute">
+            <span>
+              only A passed <span className="text-fg">{aOnly}</span>
+            </span>
+            <span>
+              only B passed <span className="text-fg">{bOnly}</span>
+            </span>
+            <span>
+              different answers <span className="text-fg">{rows.filter(differs).length}</span>/
+              {rows.length}
+            </span>
+          </span>
+        </div>
+        <div className="overflow-x-auto pb-1">
+          <div className="inline-grid auto-cols-[1rem] grid-flow-col grid-rows-[1rem_1rem_0.375rem] gap-1">
+            {rows.map((row) => (
+              <a
+                key={row.left.position}
+                href={`#item-${row.left.position}`}
+                title={`#${row.left.position + 1}`}
+                className="contents"
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (!differs(row)) setOnlyDiffs(false);
+                  requestAnimationFrame(() =>
+                    document
+                      .getElementById(`item-${row.left.position}`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+                  );
+                }}
+              >
+                <span className={`rounded-[3px] ${VERDICT_CELL[verdictOf(row.left)]}`} />
+                <span
+                  className={`rounded-[3px] ${row.right ? VERDICT_CELL[verdictOf(row.right)] : "bg-line"}`}
+                />
+                <span className={`rounded-full ${flipped(row) ? "bg-accent" : ""}`} />
+              </a>
+            ))}
+          </div>
+        </div>
+        <p className="num text-[11px] text-mute">
+          top row A · bottom row B · <span className="text-accent">▪</span> verdict flipped
         </p>
-        <label className="flex items-center gap-2 text-slate-400">
-          <input
-            type="checkbox"
-            checked={onlyDiffs}
-            onChange={(e) => setOnlyDiffs(e.target.checked)}
-            className="accent-indigo-500"
-          />
-          Only show differences
-        </label>
+      </section>
+
+      <div className="flex justify-end">
+        <Toggle checked={onlyDiffs} onChange={setOnlyDiffs} label="Only show differences" />
       </div>
 
       {shown.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-800 p-10 text-center text-slate-400">
-          Both runs gave the same answers.
-        </p>
+        <Empty>Both runs gave the same answers.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-800">
+        <section className="panel overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-900 text-slate-400">
-              <tr>
-                <th className="px-4 py-3 font-medium">#</th>
-                <th className="px-4 py-3 font-medium">Input</th>
-                <th className="px-4 py-3 font-medium">Expected</th>
-                <th className="px-4 py-3 font-medium">A</th>
-                <th className="px-4 py-3 font-medium">B</th>
+            <thead className="label-caps">
+              <tr className="border-b border-line">
+                <th className="px-4 py-2 font-normal">#</th>
+                <th className="px-4 py-2 font-normal">input</th>
+                <th className="px-4 py-2 font-normal">expected</th>
+                <th className="px-4 py-2 font-normal">A</th>
+                <th className="px-4 py-2 font-normal">B</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
-              {shown.map(({ left, right }) => (
+            <tbody className="divide-y divide-line">
+              {shown.map((row) => (
                 <tr
-                  key={left.position}
-                  className={`align-top ${left.passed !== right?.passed ? "bg-amber-950/20" : ""}`}
+                  key={row.left.position}
+                  id={`item-${row.left.position}`}
+                  className={`scroll-mt-6 align-top ${flipped(row) ? "bg-accent/5" : ""}`}
                 >
-                  <td className="px-4 py-3 text-slate-500">{left.position + 1}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{preview(left.input)}</td>
-                  <td className="px-4 py-3">{preview(left.expected)}</td>
+                  <td className="num px-4 py-3 text-xs text-mute">
+                    {flipped(row) && <span className="mr-1 text-accent">▪</span>}
+                    {row.left.position + 1}
+                  </td>
+                  <td className="max-w-56 px-4 py-3 font-mono text-xs text-dim">
+                    {preview(row.left.input)}
+                  </td>
+                  <td className="px-4 py-3">{preview(row.left.expected)}</td>
                   <td className="max-w-sm px-4 py-3">
-                    <Answer result={left} />
+                    <Answer result={row.left} />
                   </td>
                   <td className="max-w-sm px-4 py-3">
-                    <Answer result={right} />
+                    <Answer result={row.right} />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       )}
-    </div>
+    </>
   );
 }

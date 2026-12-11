@@ -1,16 +1,20 @@
 import type { RunStatus } from "../lib/runs";
 
-const STYLES: Record<RunStatus, string> = {
-  queued: "bg-slate-800 text-slate-300",
-  running: "bg-indigo-950 text-indigo-300",
-  succeeded: "bg-emerald-950 text-emerald-300",
-  failed: "bg-rose-950 text-rose-300",
-  cancelled: "bg-slate-800 text-slate-400",
+const STYLES: Record<RunStatus, { dot: string; text: string }> = {
+  queued: { dot: "bg-mute", text: "text-dim" },
+  running: { dot: "bg-accent animate-pulse", text: "text-accent" },
+  succeeded: { dot: "bg-pass", text: "text-pass" },
+  failed: { dot: "bg-fail", text: "text-fail" },
+  cancelled: { dot: "bg-mute", text: "text-mute" },
 };
 
 export default function RunStatusBadge({ status }: { status: RunStatus }) {
+  const style = STYLES[status];
   return (
-    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STYLES[status]}`}>
+    <span
+      className={`num inline-flex items-center gap-1.5 rounded border border-line bg-base px-2 py-0.5 text-[11px] tracking-wide uppercase ${style.text}`}
+    >
+      <span className={`size-1.5 rounded-full ${style.dot}`} />
       {status}
     </span>
   );

@@ -1,1 +1,115 @@
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss";
+
+/*
+ * EvalForge design tokens. One dark surface, hairline borders, one signal colour
+ * (amber) for "do something", and pass/fail colours reserved for scores only.
+ */
+@theme {
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --color-base: #07090c;
+  --color-panel: #0c1016;
+  --color-raised: #121821;
+  --color-line: #1b222c;
+  --color-line-strong: #2a3340;
+  --color-fg: #e4e9f0;
+  --color-dim: #8d98a8;
+  --color-mute: #5a6472;
+  --color-accent: #ffb547;
+  --color-accent-ink: #1a1203;
+  --color-pass: #3ddc97;
+  --color-fail: #ff5c7a;
+  --color-pending: #2a3340;
+  --color-info: #6cb6ff;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-base font-sans text-fg antialiased;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Numbers line up in columns everywhere they appear. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@utility label-caps {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-mute);
+}
+
+@utility field {
+  width: 100%;
+  border-radius: 0.375rem;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-base);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  outline: none;
+  transition: border-color 120ms;
+  &:focus {
+    border-color: var(--color-accent);
+  }
+  &::placeholder {
+    color: var(--color-mute);
+  }
+}
+
+@utility panel {
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-panel) 88%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility animate-rise {
+  animation: rise 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@utility animate-blink {
+  animation: blink 1.2s steps(2) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
