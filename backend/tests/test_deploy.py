@@ -1,8 +1,10 @@
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 
 from evalforge.core.config import Settings, asyncpg_url, get_settings
-from evalforge.core.crypto import generate_keypair
+from evalforge.core.crypto import check_keypair, generate_keypair, open_api_key, seal_api_key
 from evalforge.main import create_app
 
 
@@ -60,3 +62,12 @@ def test_keys_from_two_different_pairs_are_rejected() -> None:
 def test_a_bad_public_key_is_rejected() -> None:
     with pytest.raises(SystemExit, match="KEY_ENCRYPTION_PUBLIC_KEY"):
         create_app(_settings(key_encryption_public_key="not-a-key"))
+
+
+def test_keys_still_work_when_a_host_drops_the_trailing_equals() -> None:
+    public, private = generate_keypair()
+    trimmed_public, trimmed_private = public.rstrip("="), f' "{private.rstrip("=")}" '
+    check_keypair(trimmed_public, trimmed_private)  # no error
+    workspace = uuid.uuid4()
+    sealed = seal_api_key(trimmed_public, workspace, "sk-test")
+    assert open_api_key(trimmed_private, workspace, sealed) == "sk-test"

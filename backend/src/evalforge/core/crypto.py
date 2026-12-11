@@ -41,9 +41,16 @@ def check_keypair(public_key_b64: str, private_key_b64: str | None) -> None:
         )
 
 
+def _b64key(value: str) -> bytes:
+    """Decode a base64 key, forgiving what hosts do to env values: surrounding spaces or
+    quotes, and a trailing '=' that some .env importers drop."""
+    value = value.strip().strip("\"'")
+    return base64.b64decode(value + "=" * (-len(value) % 4), validate=True)
+
+
 def _decode_key(name: str, value: str) -> bytes:
     try:
-        raw = base64.b64decode(value.strip(), validate=True)
+        raw = _b64key(value)
     except (binascii.Error, ValueError):
         raw = b""
     if len(raw) != 32:
@@ -56,11 +63,11 @@ def _decode_key(name: str, value: str) -> bytes:
 
 def seal_api_key(public_key_b64: str, workspace_id: uuid.UUID, api_key: str) -> bytes:
     payload = json.dumps({"workspace_id": str(workspace_id), "api_key": api_key}).encode()
-    return SealedBox(PublicKey(base64.b64decode(public_key_b64))).encrypt(payload)
+    return SealedBox(PublicKey(_b64key(public_key_b64))).encrypt(payload)
 
 
 def open_api_key(private_key_b64: str, workspace_id: uuid.UUID, ciphertext: bytes) -> str:
-    box = SealedBox(PrivateKey(base64.b64decode(private_key_b64)))
+    box = SealedBox(PrivateKey(_b64key(private_key_b64)))
     try:
         payload = json.loads(box.decrypt(ciphertext))
     except CryptoError as exc:
