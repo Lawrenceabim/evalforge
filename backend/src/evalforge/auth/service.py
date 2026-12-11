@@ -13,7 +13,7 @@ from evalforge.auth.security import (
     new_session_token,
     verify_password,
 )
-from evalforge.core.errors import ConflictError, UnauthorizedError
+from evalforge.core.errors import ConflictError, NotFoundError, UnauthorizedError
 from evalforge.workspaces.models import Workspace
 
 SESSION_LIFETIME = timedelta(days=14)
@@ -40,6 +40,15 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> User:
         raise UnauthorizedError(INVALID_LOGIN)
     if not await run_in_threadpool(verify_password, password, user.password_hash):
         raise UnauthorizedError(INVALID_LOGIN)
+    return user
+
+
+async def demo_user(db: AsyncSession, demo_email: str | None) -> User:
+    user = None
+    if demo_email:
+        user = await db.scalar(select(User).where(User.email == demo_email))
+    if user is None:
+        raise NotFoundError("The demo isn't available right now.")
     return user
 
 

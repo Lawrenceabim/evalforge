@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useNavigate } from "react-router";
 
 import { useLogout, useMe } from "../lib/auth";
 
@@ -9,6 +9,7 @@ function navClass({ isActive }: { isActive: boolean }) {
 export default function AppLayout() {
   const me = useMe();
   const logout = useLogout();
+  const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -40,6 +41,19 @@ export default function AppLayout() {
           </button>
         </div>
       </header>
+      {me.data?.read_only && (
+        <div className="border-b border-amber-900 bg-amber-950/40 px-6 py-2 text-center text-sm text-amber-200">
+          You're viewing a read-only demo. Browse the datasets, runs and comparisons.{" "}
+          <button
+            type="button"
+            onClick={() => logout.mutate(undefined, { onSuccess: () => navigate("/register") })}
+            className="font-semibold underline hover:text-amber-100"
+          >
+            Sign up
+          </button>{" "}
+          to run your own evals.
+        </div>
+      )}
       <main className="mx-auto max-w-5xl p-6">
         <Outlet />
       </main>

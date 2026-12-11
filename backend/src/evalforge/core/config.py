@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     key_encryption_private_key: SecretStr | None = None
     # Free hosts have no separate worker process, so the API can run the job loop itself.
     run_worker: bool = False
+    # The account behind "Try the demo". Visitors get a read-only session for it.
+    # Unset (the default) means the demo button does nothing and /api/auth/demo is a 404.
+    demo_email: str | None = None
 
     @field_validator("database_url")
     @classmethod

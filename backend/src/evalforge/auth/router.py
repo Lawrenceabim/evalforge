@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from evalforge.auth import service
 from evalforge.auth.deps import SESSION_COOKIE, CurrentPrincipal
-from evalforge.auth.schemas import LoginIn, RegisterIn, UserOut
+from evalforge.auth.schemas import LoginIn, MeOut, RegisterIn, UserOut
 from evalforge.core.config import Settings, get_settings
 from evalforge.core.deps import get_db
 
@@ -45,6 +45,17 @@ async def login(body: LoginIn, response: Response, db: DB, settings: AppSettings
     return UserOut.model_validate(user)
 
 
+@router.post("/demo")
+async def demo(response: Response, db: DB, settings: AppSettings) -> MeOut:
+    """Sign in to the showcase account with a read-only session: anyone can look around,
+    nobody can start runs, change data or touch its API key."""
+    user = await service.demo_user(db, settings.demo_email)
+    token = service.start_session(db, user, read_only=True)
+    await db.commit()
+    _set_session_cookie(response, token, settings)
+    return MeOut(**UserOut.model_validate(user).model_dump(), read_only=True)
+
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     response: Response,
@@ -58,5 +69,6 @@ async def logout(
 
 
 @router.get("/me")
-async def me(principal: CurrentPrincipal) -> UserOut:
-    return UserOut.model_validate(principal.user)
+async def me(principal: CurrentPrincipal) -> MeOut:
+    user = UserOut.model_validate(principal.user)
+    return MeOut(**user.model_dump(), read_only=principal.read_only)

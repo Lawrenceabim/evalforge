@@ -2,7 +2,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router";
 
-import { useLogin, useMe, useRegister } from "../lib/auth";
+import { useDemo, useLogin, useMe, useRegister } from "../lib/auth";
 
 type Mode = "login" | "register";
 
@@ -30,6 +30,7 @@ export default function AuthPage({ mode }: { mode: Mode }) {
   const me = useMe();
   const login = useLogin();
   const register = useRegister();
+  const demo = useDemo();
   const mutation = mode === "login" ? login : register;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -113,6 +114,27 @@ export default function AuthPage({ mode }: { mode: Mode }) {
             {text.linkLabel}
           </Link>
         </p>
+
+        {mode === "login" && (
+          <div className="space-y-2 border-t border-slate-800 pt-5">
+            <button
+              type="button"
+              onClick={() => demo.mutate()}
+              disabled={demo.isPending}
+              className="w-full rounded-lg border border-slate-700 py-2 font-semibold hover:bg-slate-800 disabled:opacity-50"
+            >
+              {demo.isPending ? "Opening the demo…" : "Try the demo"}
+            </button>
+            <p className="text-center text-xs text-slate-500">
+              Read-only: browse real runs and scores without signing up.
+            </p>
+            {demo.error && (
+              <p role="alert" className="text-center text-sm text-rose-300">
+                {demo.error.message}
+              </p>
+            )}
+          </div>
+        )}
       </form>
     </main>
   );

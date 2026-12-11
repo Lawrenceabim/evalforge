@@ -2,7 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, ApiError } from "./api";
 
-export type User = { id: string; email: string; created_at: string };
+export type User = {
+  id: string;
+  email: string;
+  created_at: string;
+  /** True for the "Try the demo" session: it can look around but not change anything. */
+  read_only?: boolean;
+};
 type Credentials = { email: string; password: string };
 
 export function useMe() {
@@ -30,6 +36,14 @@ function useAuthMutation(path: string) {
 
 export const useLogin = () => useAuthMutation("/auth/login");
 export const useRegister = () => useAuthMutation("/auth/register");
+
+export function useDemo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<User>("/auth/demo", { method: "POST" }),
+    onSuccess: (user) => queryClient.setQueryData(["me"], user),
+  });
+}
 
 export function useLogout() {
   const queryClient = useQueryClient();
