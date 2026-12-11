@@ -192,8 +192,12 @@ export default function ComparePage() {
                 <th className="px-4 py-2 font-normal">#</th>
                 <th className="px-4 py-2 font-normal">input</th>
                 <th className="px-4 py-2 font-normal">expected</th>
-                <th className="px-4 py-2 font-normal">A</th>
-                <th className="px-4 py-2 font-normal">B</th>
+                <th className="px-4 py-2 font-normal">
+                  <span className="text-accent">A</span> · {a.data.name}
+                </th>
+                <th className="px-4 py-2 font-normal">
+                  <span className="text-accent">B</span> · {b.data.name}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
