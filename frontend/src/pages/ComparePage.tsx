@@ -104,7 +104,13 @@ export default function ComparePage() {
       <PageHeader
         back={{ to: "/runs", label: "All runs" }}
         eyebrow={`compare · dataset v${a.data.version}`}
-        title="A vs B"
+        title={
+          <span className="flex flex-wrap items-baseline gap-x-3">
+            {a.data.name}
+            <span className="num text-base font-normal text-mute">vs</span>
+            {b.data.name}
+          </span>
+        }
         description="Same items, two runs. Cells that changed colour are where the runs disagree."
       />
 
