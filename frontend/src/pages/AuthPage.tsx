@@ -74,8 +74,11 @@ function Hero() {
           ))}
         </div>
       </div>
-      <p className="num flex items-center gap-3 text-[11px] text-mute">
-        FastAPI · Postgres job queue · React
+      <p className="num flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-mute">
+        <span className="tracking-[0.08em] text-accent/80 uppercase">
+          © 2026 · Bimbo Lawrence Damitan · MIT License
+        </span>
+        <span>FastAPI · Postgres job queue · React</span>
         <a
           href="https://github.com/Lawrenceabim/evalforge"
           target="_blank"

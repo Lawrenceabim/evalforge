@@ -135,6 +135,14 @@ export default function AppLayout() {
               <LogOut className="size-4" />
             </button>
           </div>
+          <a
+            href="https://github.com/Lawrenceabim/evalforge"
+            target="_blank"
+            rel="noreferrer"
+            className="num block px-2.5 text-[10px] tracking-[0.08em] text-accent/70 uppercase hover:text-accent"
+          >
+            © 2026 · Bimbo Lawrence Damitan
+          </a>
         </div>
       </aside>
 
