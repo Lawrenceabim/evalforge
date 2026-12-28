@@ -49,7 +49,7 @@ export default function DatasetPage() {
                 {upload.isPending ? "Uploading…" : "Upload JSONL"}
               </Button>
             )}
-            {version !== undefined && rows.length > 0 && !startingRun && (
+            {!me.data?.read_only && version !== undefined && rows.length > 0 && !startingRun && (
               <Button size="sm" variant="primary" onClick={() => setStartingRun(true)}>
                 <Play className="size-3.5" /> Start run
               </Button>
