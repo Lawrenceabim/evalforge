@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useParams } from "react-router";
 
 import RunStatusBadge from "../components/RunStatusBadge";
@@ -9,8 +9,9 @@ import { useMe } from "../lib/auth";
 import { isActive, modelLabel, SCORER_LABEL, useRun, useRunResults, type RunResult } from "../lib/runs";
 import {
   duration,
+  expectedText,
+  inputText,
   percentile,
-  preview,
   VERDICT_CELL,
   verdictOf,
   type Verdict,
@@ -34,15 +35,11 @@ function VerdictChip({ verdict }: { verdict: Verdict }) {
   );
 }
 
-function Field({ label, children, mono = false }: { label: string; children: string; mono?: boolean }) {
+function Field({ label, children }: { label: string; children: string }) {
   return (
     <div className="space-y-1">
       <div className="label-caps">{label}</div>
-      <pre
-        className={`max-h-48 overflow-auto rounded-md border border-line bg-base px-3 py-2 text-xs whitespace-pre-wrap ${
-          mono ? "font-mono text-dim" : "font-sans text-fg"
-        }`}
-      >
+      <pre className="max-h-48 overflow-auto rounded-md border border-line bg-base px-3 py-2 font-sans text-xs whitespace-pre-wrap text-fg">
         {children}
       </pre>
     </div>
@@ -53,6 +50,40 @@ function outputText(result: RunResult): string {
   if (result.status === "failed") return result.error ?? "Unknown error";
   if (result.status === "pending") return "…";
   return result.output ?? "";
+}
+
+/** Everything about one graded item, in full. */
+function ItemDetails({ result }: { result: RunResult }) {
+  const verdict = verdictOf(result);
+  return (
+    <>
+      <Field label="input">{inputText(result.input)}</Field>
+      <Field label="expected">{expectedText(result.expected)}</Field>
+      <Field label={result.status === "failed" ? "error" : "output"}>{outputText(result)}</Field>
+
+      {result.judge_reason && (
+        <div className="space-y-1">
+          <div className="label-caps">judge says</div>
+          <p
+            className={`border-l-2 pl-3 text-sm text-dim italic ${
+              verdict === "pass" ? "border-pass" : "border-fail"
+            }`}
+          >
+            {result.judge_reason}
+          </p>
+        </div>
+      )}
+
+      <div className="num flex gap-4 border-t border-line pt-3 text-[11px] text-mute">
+        <span>{result.latency_ms != null ? `${result.latency_ms} ms` : "— ms"}</span>
+        <span>
+          {result.input_tokens != null
+            ? `${result.input_tokens} → ${result.output_tokens ?? 0} tok`
+            : "— tok"}
+        </span>
+      </div>
+    </>
+  );
 }
 
 function Inspector({
@@ -96,33 +127,7 @@ function Inspector({
         </button>
       </div>
 
-      <Field label="input" mono>
-        {preview(result.input)}
-      </Field>
-      <Field label="expected">{preview(result.expected)}</Field>
-      <Field label={result.status === "failed" ? "error" : "output"}>{outputText(result)}</Field>
-
-      {result.judge_reason && (
-        <div className="space-y-1">
-          <div className="label-caps">judge says</div>
-          <p
-            className={`border-l-2 pl-3 text-sm text-dim italic ${
-              verdict === "pass" ? "border-pass" : "border-fail"
-            }`}
-          >
-            {result.judge_reason}
-          </p>
-        </div>
-      )}
-
-      <div className="num flex gap-4 border-t border-line pt-3 text-[11px] text-mute">
-        <span>{result.latency_ms != null ? `${result.latency_ms} ms` : "— ms"}</span>
-        <span>
-          {result.input_tokens != null
-            ? `${result.input_tokens} → ${result.output_tokens ?? 0} tok`
-            : "— tok"}
-        </span>
-      </div>
+      <ItemDetails result={result} />
     </div>
   );
 }
@@ -134,6 +139,8 @@ export default function RunPage() {
   const results = useRunResults(run.data);
   const [again, setAgain] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
+  // Whether the selected row is open in the table, showing the item in full.
+  const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
 
   const rows = results.data;
@@ -347,7 +354,7 @@ export default function RunPage() {
               </button>
             ))}
           </div>
-          <div className="overflow-x-auto">
+          <div className="@container overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="label-caps">
                 <tr className="border-b border-line">
@@ -360,34 +367,61 @@ export default function RunPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {shown.map((x) => (
-                  <tr
-                    key={x.position}
-                    onClick={() => setPicked(x.position)}
-                    className={`cursor-pointer align-top transition ${
-                      x.position === selected ? "bg-accent/5" : "hover:bg-raised/50"
-                    }`}
-                  >
-                    <td className="num px-4 py-2.5 text-xs text-mute">{x.position + 1}</td>
-                    <td className="max-w-56 truncate px-4 py-2.5 font-mono text-xs text-dim">
-                      {preview(x.input)}
-                    </td>
-                    <td className="max-w-40 truncate px-4 py-2.5">{preview(x.expected)}</td>
-                    <td className="max-w-80 truncate px-4 py-2.5 text-dim">
-                      {x.status === "failed" ? (
-                        <span className="text-fail">{x.error}</span>
-                      ) : (
-                        (x.output ?? "…")
+                {shown.map((x) => {
+                  const open = expanded && x.position === selected;
+                  return (
+                    <Fragment key={x.position}>
+                      <tr
+                        onClick={() => {
+                          setPicked(x.position);
+                          setExpanded(!open);
+                        }}
+                        className={`cursor-pointer align-top transition ${
+                          x.position === selected ? "bg-accent/5" : "hover:bg-raised/50"
+                        }`}
+                      >
+                        <td className="num px-4 py-2.5 text-xs text-mute">{x.position + 1}</td>
+                        <td className="max-w-80 px-4 py-2.5">
+                          {/* A real button for the keyboard; its click bubbles up to the row. */}
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            className="flex w-full cursor-pointer items-center gap-2 text-left"
+                          >
+                            <ChevronRight
+                              className={`size-3.5 shrink-0 text-mute transition ${open ? "rotate-90" : ""}`}
+                            />
+                            <span className="truncate">{inputText(x.input, " · ")}</span>
+                          </button>
+                        </td>
+                        <td className="max-w-40 truncate px-4 py-2.5">{expectedText(x.expected)}</td>
+                        <td className="max-w-80 truncate px-4 py-2.5 text-dim">
+                          {x.status === "failed" ? (
+                            <span className="text-fail">{x.error}</span>
+                          ) : (
+                            (x.output ?? "…")
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <VerdictChip verdict={verdictOf(x)} />
+                        </td>
+                        <td className="num px-4 py-2.5 text-right text-xs text-mute">
+                          {x.latency_ms ?? "—"}
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr className="bg-accent/5">
+                          <td colSpan={6} className="p-0">
+                            {/* As wide as the visible table, so nothing hides off-screen on a phone. */}
+                            <div className="sticky left-0 w-[100cqw] space-y-4 p-4">
+                              <ItemDetails result={x} />
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <VerdictChip verdict={verdictOf(x)} />
-                    </td>
-                    <td className="num px-4 py-2.5 text-right text-xs text-mute">
-                      {x.latency_ms ?? "—"}
-                    </td>
-                  </tr>
-                ))}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

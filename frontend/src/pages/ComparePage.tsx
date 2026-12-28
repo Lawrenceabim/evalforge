@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { Alert, Empty, Loading, PageHeader, Toggle } from "../components/ui";
 import { modelLabel, SCORER_LABEL, useRun, useRunResults, type Run, type RunResult } from "../lib/runs";
-import { preview, VERDICT_CELL, verdictOf } from "../lib/stats";
+import { expectedText, inputText, VERDICT_CELL, verdictOf } from "../lib/stats";
 
 function scoreOf(results: RunResult[]): { passed: number; scored: number; pct: number | null } {
   const scored = results.filter((r) => r.passed !== null);
@@ -211,10 +211,10 @@ export default function ComparePage() {
                     {flipped(row) && <span className="mr-1 text-accent">▪</span>}
                     {row.left.position + 1}
                   </td>
-                  <td className="max-w-56 px-4 py-3 font-mono text-xs text-dim">
-                    {preview(row.left.input)}
+                  <td className="max-w-56 px-4 py-3 whitespace-pre-wrap text-dim">
+                    {inputText(row.left.input)}
                   </td>
-                  <td className="px-4 py-3">{preview(row.left.expected)}</td>
+                  <td className="px-4 py-3">{expectedText(row.left.expected)}</td>
                   <td className="max-w-sm px-4 py-3">
                     <Answer result={row.left} />
                   </td>
