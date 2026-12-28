@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { useProviderKeys, type Provider } from "../lib/providerKeys";
+import { knowledgeBaseIn } from "../lib/documind";
+import { useAvailableProviders, useProviderKeys, type Provider } from "../lib/providerKeys";
 import { useStartRun, type Run, type Scorer } from "../lib/runs";
 import { Alert, Button, Empty, Loading } from "./ui";
 
-const DEFAULT_MODEL: Record<Provider, string> = {
+const DEFAULT_MODEL: Record<Exclude<Provider, "documind">, string> = {
   anthropic: "claude-haiku-5-5",
   openai: "gpt-5-mini",
 };
@@ -29,7 +30,9 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
   const navigate = useNavigate();
   const keys = useProviderKeys();
   const start = useStartRun();
-  const savedProviders = keys.data?.map((key) => key.provider) ?? [];
+  const available = useAvailableProviders();
+  const savedProviders =
+    keys.data?.map((key) => key.provider).filter((p) => available.includes(p)) ?? [];
 
   const [provider, setProvider] = useState<Provider | null>(initial?.provider ?? null);
   const chosen = provider ?? savedProviders[0] ?? null;
@@ -43,7 +46,8 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
     initial?.params.temperature != null ? String(initial.params.temperature) : "",
   );
   const [maxTokens, setMaxTokens] = useState(String(initial?.params.max_tokens ?? 2048));
-  const [scorer, setScorer] = useState<Scorer>(initial?.scorer ?? "exact_match");
+  const [pickedScorer, setScorer] = useState<Scorer | null>(initial?.scorer ?? null);
+  const [badAddress, setBadAddress] = useState(false);
 
   if (keys.isPending) return <Loading />;
   if (chosen === null) {
@@ -58,18 +62,26 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
     );
   }
 
-  const modelName = model || DEFAULT_MODEL[chosen];
+  const isDocuMind = chosen === "documind";
+  // DocuMind answers in sentences, so exact match would fail nearly everything.
+  const scorers = isDocuMind ? SCORERS.filter((s) => s.id !== "llm_judge") : SCORERS;
+  const scorer =
+    scorers.find((s) => s.id === pickedScorer)?.id ?? (isDocuMind ? "contains" : "exact_match");
+  const modelName = isDocuMind ? "DocuMind" : model || DEFAULT_MODEL[chosen];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (chosen === null) return;
+    const knowledgeBase = isDocuMind ? knowledgeBaseIn(model) : null;
+    setBadAddress(isDocuMind && knowledgeBase === null);
+    if (isDocuMind && knowledgeBase === null) return;
     start.mutate(
       {
         dataset_id: datasetId,
         version,
         name: name || `${modelName} on v${version}`,
         provider: chosen,
-        model: modelName,
+        model: knowledgeBase ?? modelName,
         prompt_template: template,
         temperature: chosen === "openai" && temperature !== "" ? Number(temperature) : null,
         max_tokens: Number(maxTokens),
@@ -94,7 +106,10 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
               <button
                 key={p}
                 type="button"
-                onClick={() => setProvider(p)}
+                onClick={() => {
+                  if (p !== chosen) setModel(""); // one provider's model means nothing to another
+                  setProvider(p);
+                }}
                 className={`num rounded px-3 py-1 text-xs transition ${
                   p === chosen ? "bg-raised text-accent" : "text-mute hover:text-dim"
                 }`}
@@ -105,13 +120,24 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
           </div>
         </div>
         <label className="space-y-1.5">
-          <span className="label-caps">model</span>
+          <span className="label-caps">{isDocuMind ? "knowledge base" : "model"}</span>
           <input
             value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder={DEFAULT_MODEL[chosen]}
+            onChange={(e) => {
+              setModel(e.target.value);
+              setBadAddress(false);
+            }}
+            placeholder={
+              isDocuMind ? "paste its address from DocuMind" : DEFAULT_MODEL[chosen]
+            }
+            required={isDocuMind}
             className="field font-mono"
           />
+          {isDocuMind && (
+            <span className="block text-xs text-mute">
+              Open the knowledge base in DocuMind and copy the address from your browser.
+            </span>
+          )}
         </label>
         <label className="space-y-1.5">
           <span className="label-caps">run name · optional</span>
@@ -147,7 +173,7 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
       <fieldset className="space-y-1.5">
         <legend className="label-caps mb-1.5">scorer</legend>
         <div className="grid gap-2 sm:grid-cols-3">
-          {SCORERS.map((s) => (
+          {scorers.map((s) => (
             <label
               key={s.id}
               className={`cursor-pointer rounded-md border px-3 py-2.5 transition ${
@@ -172,18 +198,20 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-4">
-        <label className="space-y-1.5">
-          <span className="label-caps">max tokens</span>
-          <input
-            type="number"
-            min={1}
-            max={8192}
-            value={maxTokens}
-            onChange={(e) => setMaxTokens(e.target.value)}
-            required
-            className="field num"
-          />
-        </label>
+        {!isDocuMind && (
+          <label className="space-y-1.5">
+            <span className="label-caps">max tokens</span>
+            <input
+              type="number"
+              min={1}
+              max={8192}
+              value={maxTokens}
+              onChange={(e) => setMaxTokens(e.target.value)}
+              required
+              className="field num"
+            />
+          </label>
+        )}
         {chosen === "openai" && (
           <label className="space-y-1.5">
             <span className="label-caps">temperature</span>
@@ -201,6 +229,20 @@ export default function StartRunForm({ datasetId, version, variables, onCancel, 
         )}
       </div>
 
+      {isDocuMind && (
+        <p className="text-xs text-mute">
+          DocuMind answers one question at a time, 10 to 60 seconds each on a computer without a
+          graphics card. If the documents don't have the answer, the right result is{" "}
+          <code className="font-mono text-accent">I don't know</code>, so use that as the expected
+          value.
+        </p>
+      )}
+      {badAddress && (
+        <Alert>
+          That isn't the address of a knowledge base. It looks like
+          http://localhost:3000/…/…/ask, with two long ids.
+        </Alert>
+      )}
       {start.error && <Alert>{start.error.message}</Alert>}
 
       <div className="flex gap-2 border-t border-line pt-4">

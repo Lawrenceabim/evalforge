@@ -10,7 +10,7 @@ class ProviderKey(UUIDPrimaryKey, CreatedAt, Base):
     __tablename__ = "provider_keys"
     __table_args__ = (
         UniqueConstraint("workspace_id", "provider"),
-        CheckConstraint("provider IN ('openai', 'anthropic')", name="provider_known"),
+        CheckConstraint("provider IN ('openai', 'anthropic', 'documind')", name="provider_known"),
     )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))

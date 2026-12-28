@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { Alert, Button, Loading, PageHeader } from "../components/ui";
 import {
+  useAvailableProviders,
   useDeleteProviderKey,
   useProviderKeys,
   useSaveProviderKey,
@@ -9,7 +10,7 @@ import {
   type ProviderKey,
 } from "../lib/providerKeys";
 
-type ProviderInfo = { id: Provider; name: string; placeholder: string; keysUrl: string };
+type ProviderInfo = { id: Provider; name: string; placeholder: string; keysUrl?: string };
 
 const PROVIDERS: ProviderInfo[] = [
   {
@@ -24,6 +25,7 @@ const PROVIDERS: ProviderInfo[] = [
     placeholder: "sk-...",
     keysUrl: "https://platform.openai.com/api-keys",
   },
+  { id: "documind", name: "DocuMind", placeholder: "documind_..." },
 ];
 
 /** How a key travels: sealed with a public key on the way in, opened only by the worker. */
@@ -81,20 +83,27 @@ function ProviderCard({ provider, saved }: { provider: ProviderInfo; saved?: Pro
 
       {error && <Alert>{error.message}</Alert>}
 
-      <a
-        href={provider.keysUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-block text-xs text-dim hover:text-accent"
-      >
-        Get an {provider.name} API key ↗
-      </a>
+      {provider.keysUrl ? (
+        <a
+          href={provider.keysUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-block text-xs text-dim hover:text-accent"
+        >
+          Get an {provider.name} API key ↗
+        </a>
+      ) : (
+        <p className="text-xs text-mute">
+          In DocuMind, open "API keys and usage" and create a key with read access.
+        </p>
+      )}
     </section>
   );
 }
 
 export default function SettingsPage() {
   const keys = useProviderKeys();
+  const available = useAvailableProviders();
 
   return (
     <>
@@ -122,7 +131,7 @@ export default function SettingsPage() {
       {keys.isError && <Alert>{keys.error.message}</Alert>}
       {keys.data && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {PROVIDERS.map((provider) => (
+          {PROVIDERS.filter((p) => available.includes(p.id)).map((provider) => (
             <ProviderCard
               key={provider.id}
               provider={provider}

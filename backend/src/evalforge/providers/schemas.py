@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-Provider = Literal["openai", "anthropic"]
+Provider = Literal["openai", "anthropic", "documind"]
 
 
 class ProviderKeyIn(BaseModel):

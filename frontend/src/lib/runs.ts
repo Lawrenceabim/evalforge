@@ -71,6 +71,12 @@ export type RunCreate = {
   scorer: Scorer;
 };
 
+/** What answered: "openai/gpt-5-mini", or DocuMind with the start of its knowledge base's id. */
+export function modelLabel(run: Pick<Run, "provider" | "model">): string {
+  if (run.provider !== "documind") return `${run.provider}/${run.model}`;
+  return `documind/${run.model.split("/")[1]?.slice(0, 8)}`;
+}
+
 const POLL_MS = 1500;
 
 export function isActive(run: Pick<Run, "status"> | undefined): boolean {

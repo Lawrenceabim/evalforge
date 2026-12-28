@@ -1,3 +1,5 @@
+# `docker compose up -d` starts only the database, for running the code yourself.
+# `docker compose --profile app up -d --build` starts everything, at http://localhost:5173.
 services:
   db:
     image: postgres:18
@@ -6,14 +8,60 @@ services:
       POSTGRES_PASSWORD: evalforge
       POSTGRES_DB: evalforge
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5433:5432" # not 5432, which DocuMind's database uses
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U evalforge -d evalforge"]
+      # -h matters: on first start Postgres briefly runs a setup server that listens only on a
+      # local socket. Without -h the check can pass too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U evalforge -d evalforge"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # Runs once and exits: makes the key pair that encrypts saved API keys. Every computer
+  # gets its own pair, so there is no private key in the repository.
+  keys:
+    profiles: [app]
+    build: ./backend
+    user: root # a new volume belongs to root
+    command: sh -c "[ -s /keys/env ] || python -m evalforge.core.crypto > /keys/env"
+    network_mode: none
+    volumes:
+      - keys:/keys
+
+  api:
+    profiles: [app]
+    build: ./backend
+    command: >-
+      sh -c "set -a && . /keys/env && alembic upgrade head
+      && exec uvicorn evalforge.main:create_app --factory --host 0.0.0.0 --port 8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://evalforge:evalforge@db:5432/evalforge
+      RUN_WORKER: "true"
+      # host.docker.internal is this computer, as seen from inside a container.
+      DOCUMIND_URL: ${DOCUMIND_URL-http://host.docker.internal:8000}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - keys:/keys:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      keys:
+        condition: service_completed_successfully
+
+  # The only part you open. It passes /api on, so the API needs no port of its own.
+  web:
+    profiles: [app]
+    build: ./frontend
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - api
+
 volumes:
   pgdata:
+  keys:

@@ -27,7 +27,7 @@ class Run(UUIDPrimaryKey, CreatedAt, Base):
             "status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')",
             name="status_known",
         ),
-        CheckConstraint("provider IN ('openai', 'anthropic')", name="provider_known"),
+        CheckConstraint("provider IN ('openai', 'anthropic', 'documind')", name="provider_known"),
     )
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(

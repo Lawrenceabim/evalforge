@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { Alert, Empty, Loading, PageHeader, Toggle } from "../components/ui";
-import { SCORER_LABEL, useRun, useRunResults, type Run, type RunResult } from "../lib/runs";
+import { modelLabel, SCORER_LABEL, useRun, useRunResults, type Run, type RunResult } from "../lib/runs";
 import { preview, VERDICT_CELL, verdictOf } from "../lib/stats";
 
 function scoreOf(results: RunResult[]): { passed: number; scored: number; pct: number | null } {
@@ -27,7 +27,7 @@ function RunCard({ label, run, results }: { label: "A" | "B"; run: Run; results:
         <span className="truncate text-sm font-medium group-hover:text-accent">{run.name}</span>
       </div>
       <p className="num mt-1 truncate text-[11px] text-mute">
-        {run.provider}/{run.model} · {SCORER_LABEL[run.scorer]}
+        {modelLabel(run)} · {SCORER_LABEL[run.scorer]}
       </p>
       <div className="mt-4 flex items-baseline gap-2">
         <span
