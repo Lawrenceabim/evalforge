@@ -3,7 +3,8 @@ import uuid
 from fastapi import APIRouter, status
 
 from evalforge.auth.deps import Writer
-from evalforge.core.deps import DB
+from evalforge.core.deps import DB, AppSettings
+from evalforge.providers.service import require_available
 from evalforge.runs import service
 from evalforge.runs.schemas import ResultOut, RunCreate, RunOut
 from evalforge.workspaces.deps import CurrentWorkspace
@@ -12,7 +13,10 @@ router = APIRouter(prefix="/api/runs", tags=["runs"])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_run(body: RunCreate, _: Writer, workspace: CurrentWorkspace, db: DB) -> RunOut:
+async def create_run(
+    body: RunCreate, _: Writer, workspace: CurrentWorkspace, db: DB, settings: AppSettings
+) -> RunOut:
+    require_available(settings, body.provider)
     run = await service.create_run(db, workspace.id, body)
     await db.commit()
     return RunOut.model_validate(run)

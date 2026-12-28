@@ -6,7 +6,7 @@ import RunStatusBadge from "../components/RunStatusBadge";
 import StartRunForm from "../components/StartRunForm";
 import { Alert, Button, Kbd, Loading, PageHeader, ScoreBar, Stat } from "../components/ui";
 import { useMe } from "../lib/auth";
-import { isActive, SCORER_LABEL, useRun, useRunResults, type RunResult } from "../lib/runs";
+import { isActive, modelLabel, SCORER_LABEL, useRun, useRunResults, type RunResult } from "../lib/runs";
 import {
   duration,
   percentile,
@@ -191,8 +191,8 @@ export default function RunPage() {
         title={r.name}
         description={
           <span className="num text-xs">
-            {r.provider}/{r.model} · {SCORER_LABEL[r.scorer]} · dataset v{r.version} · max{" "}
-            {r.params.max_tokens ?? "?"} tok
+            {modelLabel(r)} · {SCORER_LABEL[r.scorer]} · dataset v{r.version}
+            {r.params.max_tokens != null && ` · max ${r.params.max_tokens} tok`}
             {r.params.temperature != null && ` · temp ${r.params.temperature}`}
           </span>
         }
@@ -251,8 +251,8 @@ export default function RunPage() {
         />
         <Stat
           label="tokens"
-          value={(tokensIn + tokensOut).toLocaleString()}
-          sub={`${tokensIn} in · ${tokensOut} out`}
+          value={r.provider === "documind" ? "—" : (tokensIn + tokensOut).toLocaleString()}
+          sub={r.provider === "documind" ? "not reported" : `${tokensIn} in · ${tokensOut} out`}
         />
         <Stat label="wall time" value={duration(r.started_at, r.finished_at) ?? "—"} />
       </div>

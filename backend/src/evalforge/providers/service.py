@@ -5,9 +5,28 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from evalforge.core.config import Settings
 from evalforge.core.crypto import seal_api_key
-from evalforge.core.errors import NotFoundError
+from evalforge.core.errors import DomainError, NotFoundError
 from evalforge.providers.models import ProviderKey
+from evalforge.providers.schemas import Provider
+
+
+class ProviderUnavailableError(DomainError):
+    status_code = 422
+    title = "Provider not available"
+
+
+def available_providers(settings: Settings) -> list[Provider]:
+    providers: list[Provider] = ["anthropic", "openai"]
+    if settings.documind_url:
+        providers.append("documind")
+    return providers
+
+
+def require_available(settings: Settings, provider: Provider) -> None:
+    if provider not in available_providers(settings):
+        raise ProviderUnavailableError("This EvalForge isn't connected to a DocuMind.")
 
 
 async def save_key(

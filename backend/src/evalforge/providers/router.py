@@ -1,18 +1,20 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, status
 
 from evalforge.auth.deps import Writer
-from evalforge.core.config import Settings, get_settings
-from evalforge.core.deps import DB
+from evalforge.core.deps import DB, AppSettings
 from evalforge.providers import service
-from evalforge.providers.schemas import ProviderKeyIn, ProviderKeyOut
+from evalforge.providers.schemas import Provider, ProviderKeyIn, ProviderKeyOut
 from evalforge.workspaces.deps import CurrentWorkspace
 
 router = APIRouter(prefix="/api/provider-keys", tags=["provider keys"])
 
-AppSettings = Annotated[Settings, Depends(get_settings)]
+
+@router.get("/available")
+async def list_available(_: CurrentWorkspace, settings: AppSettings) -> list[Provider]:
+    """The providers this server can call. DocuMind only counts if the operator connected one."""
+    return service.available_providers(settings)
 
 
 @router.get("")
@@ -25,6 +27,7 @@ async def list_keys(workspace: CurrentWorkspace, db: DB) -> list[ProviderKeyOut]
 async def save_key(
     body: ProviderKeyIn, _: Writer, workspace: CurrentWorkspace, db: DB, settings: AppSettings
 ) -> ProviderKeyOut:
+    service.require_available(settings, body.provider)
     api_key = body.api_key.get_secret_value().strip()
     key = await service.save_key(
         db, workspace.id, body.provider, api_key, settings.key_encryption_public_key

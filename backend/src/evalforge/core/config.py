@@ -1,8 +1,8 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,11 +20,32 @@ class Settings(BaseSettings):
     # The account behind "Try the demo". Visitors get a read-only session for it.
     # Unset (the default) means the demo button does nothing and /api/auth/demo is a 404.
     demo_email: str | None = None
+    # Where DocuMind runs, e.g. http://localhost:8000. Unset (the default) means DocuMind can't
+    # be picked. Only the operator sets it: if users could type an address, they could make
+    # this server send requests into its own private network (SSRF).
+    documind_url: str | None = None
 
     @field_validator("database_url")
     @classmethod
     def _asyncpg_url(cls, url: str) -> str:
         return asyncpg_url(url)
+
+    @field_validator("documind_url")
+    @classmethod
+    def _documind_url(cls, url: str | None) -> str | None:
+        if not url:
+            return None
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.path.strip("/"):
+            raise ValueError("must be only an address, like http://localhost:8000")
+        return url.rstrip("/")
+
+    @model_validator(mode="after")
+    def _no_plain_http_in_production(self) -> Self:
+        # DocuMind's API key travels with every question.
+        if self.environment == "production" and (self.documind_url or "").startswith("http:"):
+            raise ValueError("DOCUMIND_URL must start with https:// in production")
+        return self
 
 
 def asyncpg_url(url: str) -> str:

@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 
 import { useLogout } from "../lib/auth";
 import { useDatasets } from "../lib/datasets";
-import { useRuns } from "../lib/runs";
+import { modelLabel, useRuns } from "../lib/runs";
 import { Kbd } from "./ui";
 
 type Command = { id: string; label: string; hint: string; icon: LucideIcon; run: () => void };
@@ -33,7 +33,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     ...(runs.data ?? []).map((r) => ({
       id: `r-${r.id}`,
       label: r.name,
-      hint: `run · ${r.model}`,
+      hint: `run · ${modelLabel(r)}`,
       icon: Activity,
       run: go(`/runs/${r.id}`),
     })),

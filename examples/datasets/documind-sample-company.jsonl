@@ -1,0 +1,15 @@
+{"input": {"question": "How many days of paid holiday do I get each year?"}, "expected": ["28", "twenty-eight"], "metadata": {"answer_in": "company-handbook.txt"}}
+{"input": {"question": "How long is my notice period?"}, "expected": ["four weeks", "4 weeks"], "metadata": {"answer_in": "company-handbook.txt"}}
+{"input": {"question": "How big is the yearly training budget?"}, "expected": "600", "metadata": {"answer_in": "company-handbook.txt"}}
+{"input": {"question": "How quickly must I report a lost laptop?"}, "expected": ["one hour", "1 hour", "an hour"], "metadata": {"answer_in": "company-handbook.txt"}}
+{"input": {"question": "From which day of sickness do I need a doctor's certificate?"}, "expected": ["fourth", "4th", "four"], "metadata": {"answer_in": "company-handbook.txt"}}
+{"input": {"question": "Who has to approve a purchase of 250 euros?"}, "expected": ["manager", "manager's"], "metadata": {"answer_in": "company-handbook.txt"}}
+{"input": {"question": "How many stamps do I need for a free drink?"}, "expected": ["ten", "10"], "metadata": {"answer_in": "customer-faq.md"}}
+{"input": {"question": "Within how many days can I send back unopened bags?"}, "expected": ["30", "thirty"], "metadata": {"answer_in": "customer-faq.md"}}
+{"input": {"question": "What happens to leftover pastries?"}, "expected": "food bank", "metadata": {"answer_in": "barista-guide.docx"}}
+{"input": {"question": "What does a large cappuccino cost?"}, "expected": "4.10", "metadata": {"answer_in": "barista-guide.docx"}}
+{"input": {"question": "How much may a hotel in Paris cost per night?"}, "expected": "190", "metadata": {"answer_in": "travel-policy.pdf"}}
+{"input": {"question": "What is the salary of a barista?"}, "expected": "I don't know", "metadata": {"answer_in": "no document"}}
+{"input": {"question": "Who founded the company?"}, "expected": "I don't know", "metadata": {"answer_in": "no document"}}
+{"input": {"question": "How many cafes does the company have?"}, "expected": "I don't know", "metadata": {"answer_in": "no document"}}
+{"input": {"question": "What is the wifi password in the office?"}, "expected": "I don't know", "metadata": {"answer_in": "no document"}}

@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,7 @@ from evalforge.core.errors import DomainError, NotFoundError
 from evalforge.datasets.models import DatasetItem, DatasetVersion
 from evalforge.datasets.service import get_dataset
 from evalforge.jobs.queue import enqueue
+from evalforge.llm import is_knowledge_base
 from evalforge.providers.models import ProviderKey
 from evalforge.runs.models import Run, RunResult
 from evalforge.runs.prompt import placeholders
@@ -35,6 +37,19 @@ async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate)
 
     if body.provider == "anthropic" and body.temperature is not None:
         raise InvalidRunError("Current Claude models don't take a temperature. Leave it empty.")
+
+    params: dict[str, Any] = {"temperature": body.temperature, "max_tokens": body.max_tokens}
+    if body.provider == "documind":
+        if not is_knowledge_base(body.model):
+            raise InvalidRunError(
+                "For DocuMind, the model is '<organisation id>/<knowledge base id>'."
+            )
+        if body.scorer == "llm_judge":
+            raise InvalidRunError(
+                "DocuMind only answers from its documents, so it can't be the judge. "
+                "Use contains or exact match."
+            )
+        params = {}  # DocuMind has its own model settings
 
     has_key = await db.scalar(
         select(ProviderKey.id).where(
@@ -68,7 +83,7 @@ async def create_run(db: AsyncSession, workspace_id: uuid.UUID, body: RunCreate)
         provider=body.provider,
         model=body.model,
         prompt_template=body.prompt_template,
-        params={"temperature": body.temperature, "max_tokens": body.max_tokens},
+        params=params,
         scorer=body.scorer,
         item_count=len(items),
     )

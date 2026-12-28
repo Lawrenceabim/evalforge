@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 
 import RunStatusBadge from "../components/RunStatusBadge";
 import { Alert, Button, Empty, Loading, PageHeader, ScoreBar, Stat } from "../components/ui";
-import { isActive, SCORER_LABEL, useRuns } from "../lib/runs";
+import { isActive, modelLabel, SCORER_LABEL, useRuns } from "../lib/runs";
 import { relativeTime, scorePct } from "../lib/stats";
 
 // One row per run from lg up; below that each run stacks, so its name always has room.
@@ -113,7 +113,7 @@ export default function RunsPage() {
                   <Link to={`/runs/${run.id}`} className="min-w-0">
                     <p className="truncate text-sm font-medium hover:text-accent">{run.name}</p>
                     <p className="num truncate text-[11px] text-mute">
-                      {run.provider}/{run.model} · v{run.version}
+                      {modelLabel(run)} · v{run.version}
                     </p>
                   </Link>
                   <span className="num col-start-2 text-xs text-dim lg:col-start-auto">

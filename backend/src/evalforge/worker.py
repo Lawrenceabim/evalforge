@@ -40,6 +40,9 @@ Sessions = async_sessionmaker[AsyncSession]
 POLL_SECONDS = 1.0
 HEARTBEAT_SECONDS = 60.0
 CONCURRENCY = 4
+# DocuMind's local model answers one question at a time. More at once would only queue there,
+# where the wait counts towards its time limit and spoils our latency numbers.
+DOCUMIND_CONCURRENCY = 1
 FINISHED = ("succeeded", "failed", "cancelled")
 
 
@@ -128,8 +131,12 @@ async def run_eval(
         await finish(sessions, run_id, "Your saved API key couldn't be read. Save it again.")
         return
 
-    client = client_factory(run.provider, api_key)
-    limit = asyncio.Semaphore(CONCURRENCY)
+    try:
+        client = client_factory(run.provider, api_key)
+    except ModelCallError as exc:
+        await finish(sessions, run_id, str(exc))
+        return
+    limit = asyncio.Semaphore(DOCUMIND_CONCURRENCY if run.provider == "documind" else CONCURRENCY)
     stop = asyncio.Event()
     fatal: list[str] = []
 
@@ -175,10 +182,13 @@ async def ask_model(
         if exc.fatal:
             raise
         return {"status": "failed", "error": str(exc)}
+    latency_ms = answer.latency_ms
+    if latency_ms is None:
+        latency_ms = round((time.perf_counter() - started) * 1000)
     values: dict[str, Any] = {
         "status": "succeeded",
         "output": answer.text,
-        "latency_ms": round((time.perf_counter() - started) * 1000),
+        "latency_ms": latency_ms,
         "input_tokens": answer.input_tokens,
         "output_tokens": answer.output_tokens,
     }
