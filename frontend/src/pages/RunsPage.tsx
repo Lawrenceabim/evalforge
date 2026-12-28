@@ -7,6 +7,10 @@ import { Alert, Button, Empty, Loading, PageHeader, ScoreBar, Stat } from "../co
 import { isActive, SCORER_LABEL, useRuns } from "../lib/runs";
 import { relativeTime, scorePct } from "../lib/stats";
 
+// One row per run from lg up; below that each run stacks, so its name always has room.
+const COLUMNS =
+  "lg:grid-cols-[1.5rem_minmax(0,1fr)_6rem_6rem_3.5rem_6rem_4.5rem] xl:grid-cols-[1.5rem_minmax(0,1fr)_7rem_10rem_4rem_6rem_6rem]";
+
 export default function RunsPage() {
   const runs = useRuns();
   const navigate = useNavigate();
@@ -30,7 +34,8 @@ export default function RunsPage() {
 
   const scores = runs.data.map(scorePct).filter((s): s is number => s !== null);
   const mean = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-  const items = runs.data.reduce((n, r) => n + r.completed_count + r.failed_count, 0);
+  // Errored items never got an answer, so they were not graded.
+  const items = runs.data.reduce((n, r) => n + r.completed_count, 0);
   const active = runs.data.filter(isActive).length;
 
   let hint = "Tick two runs on the same dataset version to compare them";
@@ -77,7 +82,7 @@ export default function RunsPage() {
             </Button>
           </div>
 
-          <div className="label-caps hidden grid-cols-[2rem_1fr_7rem_10rem_4rem_6rem_6rem] gap-4 border-b border-line px-4 py-2 md:grid">
+          <div className={`label-caps hidden gap-3 border-b border-line px-4 py-2 lg:grid ${COLUMNS}`}>
             <span />
             <span>run</span>
             <span>scorer</span>
@@ -94,7 +99,7 @@ export default function RunsPage() {
               return (
                 <li
                   key={run.id}
-                  className={`grid grid-cols-[2rem_1fr] items-center gap-x-4 gap-y-2 px-4 py-3 transition md:grid-cols-[2rem_1fr_7rem_10rem_4rem_6rem_6rem] ${
+                  className={`grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 transition ${COLUMNS} ${
                     checked ? "bg-accent/5" : "hover:bg-raised/50"
                   }`}
                 >
@@ -111,10 +116,10 @@ export default function RunsPage() {
                       {run.provider}/{run.model} · v{run.version}
                     </p>
                   </Link>
-                  <span className="num col-start-2 text-xs text-dim md:col-start-auto">
+                  <span className="num col-start-2 text-xs text-dim lg:col-start-auto">
                     {SCORER_LABEL[run.scorer]}
                   </span>
-                  <div className="col-start-2 space-y-1 md:col-start-auto">
+                  <div className="col-start-2 space-y-1 lg:col-start-auto">
                     <ScoreBar
                       passed={run.passed_count}
                       failed={run.completed_count - run.passed_count}
@@ -126,16 +131,16 @@ export default function RunsPage() {
                     </p>
                   </div>
                   <span
-                    className={`num col-start-2 text-lg md:col-start-auto md:text-right ${
+                    className={`num col-start-2 text-lg lg:col-start-auto lg:text-right ${
                       score === null ? "text-mute" : score >= 50 ? "text-pass" : "text-fail"
                     }`}
                   >
                     {score === null ? "—" : `${score}%`}
                   </span>
-                  <span className="col-start-2 md:col-start-auto">
+                  <span className="col-start-2 lg:col-start-auto">
                     <RunStatusBadge status={run.status} />
                   </span>
-                  <span className="num col-start-2 text-[11px] text-mute md:col-start-auto md:text-right">
+                  <span className="num col-start-2 text-[11px] text-mute lg:col-start-auto lg:text-right">
                     {relativeTime(run.created_at)}
                   </span>
                 </li>

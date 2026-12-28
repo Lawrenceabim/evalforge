@@ -114,7 +114,7 @@ export default function ComparePage() {
         description="Same items, two runs. Cells that changed colour are where the runs disagree."
       />
 
-      <div className="animate-rise grid items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
+      <div className="animate-rise grid grid-cols-1 items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <RunCard label="A" run={a.data} results={resultsA.data} />
         <div className="panel flex flex-col items-center justify-center gap-1 px-6 py-3">
           <ArrowRight className="size-4 text-mute" />

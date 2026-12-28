@@ -5,6 +5,7 @@ import { useParams } from "react-router";
 import RunStatusBadge from "../components/RunStatusBadge";
 import StartRunForm from "../components/StartRunForm";
 import { Alert, Button, Kbd, Loading, PageHeader, ScoreBar, Stat } from "../components/ui";
+import { useMe } from "../lib/auth";
 import { isActive, SCORER_LABEL, useRun, useRunResults, type RunResult } from "../lib/runs";
 import {
   duration,
@@ -128,6 +129,7 @@ function Inspector({
 
 export default function RunPage() {
   const { runId = "" } = useParams();
+  const me = useMe();
   const run = useRun(runId);
   const results = useRunResults(run.data);
   const [again, setAgain] = useState(false);
@@ -195,6 +197,7 @@ export default function RunPage() {
           </span>
         }
         actions={
+          !me.data?.read_only &&
           !isActive(r) &&
           !again && (
             <Button size="sm" onClick={() => setAgain(true)}>
