@@ -5,6 +5,19 @@ export function preview(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+/** An item's input as people read it: just the text when there is one field, else "name: value". */
+export function inputText(input: Record<string, unknown>, separator = "\n"): string {
+  const fields = Object.entries(input);
+  if (fields.length === 1) return preview(fields[0][1]);
+  return fields.map(([name, value]) => `${name}: ${preview(value)}`).join(separator);
+}
+
+/** The expected answer as people read it. A list means any one of its answers is accepted. */
+export function expectedText(expected: unknown): string {
+  if (!Array.isArray(expected)) return preview(expected);
+  return expected.filter((answer) => answer !== null).map(preview).join(" or ") || "—";
+}
+
 /** Percent of scored items that passed, or null before anything is scored. */
 export function scorePct(run: Pick<Run, "passed_count" | "completed_count">): number | null {
   return run.completed_count > 0
