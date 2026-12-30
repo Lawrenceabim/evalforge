@@ -1,23 +1,28 @@
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, RotateCcw } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useParams } from "react-router";
 
+import RatingBox from "../components/RatingBox";
 import RunStatusBadge from "../components/RunStatusBadge";
 import StartRunForm from "../components/StartRunForm";
-import { Alert, Button, Kbd, Loading, PageHeader, ScoreBar, Stat } from "../components/ui";
+import { Alert, Button, DownloadLink, Kbd, Loading, PageHeader, ScoreBar, Stat } from "../components/ui";
 import { useMe } from "../lib/auth";
 import { isActive, modelLabel, SCORER_LABEL, useRun, useRunResults, type RunResult } from "../lib/runs";
 import {
+  agreementOf,
+  costOf,
+  disagrees,
   duration,
   expectedText,
   inputText,
+  money,
   percentile,
   VERDICT_CELL,
   verdictOf,
   type Verdict,
 } from "../lib/stats";
 
-type Filter = "all" | "pass" | "fail" | "error";
+type Filter = "all" | "pass" | "fail" | "error" | "disagree";
 
 const VERDICT_TEXT: Record<Verdict, string> = {
   pass: "text-pass border-pass/40 bg-pass/10",
@@ -52,8 +57,8 @@ function outputText(result: RunResult): string {
   return result.output ?? "";
 }
 
-/** Everything about one graded item, in full. */
-function ItemDetails({ result }: { result: RunResult }) {
+/** Everything about one graded item, in full. Without `runId` (the demo) it can't be rated. */
+function ItemDetails({ result, runId }: { result: RunResult; runId?: string }) {
   const verdict = verdictOf(result);
   return (
     <>
@@ -74,13 +79,29 @@ function ItemDetails({ result }: { result: RunResult }) {
         </div>
       )}
 
-      <div className="num flex gap-4 border-t border-line pt-3 text-[11px] text-mute">
+      {runId && result.status === "succeeded" && (
+        <RatingBox key={result.position} runId={runId} result={result} />
+      )}
+      {!runId && result.human_passed != null && (
+        <Field label="human verdict">
+          {(result.human_passed ? "Pass" : "Fail") +
+            (result.human_note ? `: ${result.human_note}` : "")}
+        </Field>
+      )}
+
+      <div className="num flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-[11px] whitespace-nowrap text-mute">
         <span>{result.latency_ms != null ? `${result.latency_ms} ms` : "— ms"}</span>
         <span>
           {result.input_tokens != null
             ? `${result.input_tokens} → ${result.output_tokens ?? 0} tok`
             : "— tok"}
         </span>
+        {result.judge_input_tokens != null && (
+          <span>
+            judge {result.judge_input_tokens} → {result.judge_output_tokens ?? 0} tok
+          </span>
+        )}
+        {result.cost_usd != null && <span>{money(result.cost_usd)}</span>}
       </div>
     </>
   );
@@ -88,11 +109,13 @@ function ItemDetails({ result }: { result: RunResult }) {
 
 function Inspector({
   result,
+  runId,
   index,
   count,
   onStep,
 }: {
   result: RunResult | undefined;
+  runId?: string;
   index: number;
   count: number;
   onStep: (delta: number) => void;
@@ -127,7 +150,7 @@ function Inspector({
         </button>
       </div>
 
-      <ItemDetails result={result} />
+      <ItemDetails result={result} runId={runId} />
     </div>
   );
 }
@@ -174,11 +197,18 @@ export default function RunPage() {
   const score = scored > 0 ? Math.round((r.passed_count / scored) * 100) : null;
   const latencies = all.flatMap((x) => (x.latency_ms != null ? [x.latency_ms] : []));
   const maxLatency = Math.max(1, ...latencies);
-  const tokensIn = all.reduce((n, x) => n + (x.input_tokens ?? 0), 0);
-  const tokensOut = all.reduce((n, x) => n + (x.output_tokens ?? 0), 0);
+  const tokensIn = all.reduce((n, x) => n + (x.input_tokens ?? 0) + (x.judge_input_tokens ?? 0), 0);
+  const tokensOut = all.reduce((n, x) => n + (x.output_tokens ?? 0) + (x.judge_output_tokens ?? 0), 0);
   const counts: Partial<Record<Verdict, number>> = {};
   for (const x of all) counts[verdictOf(x)] = (counts[verdictOf(x)] ?? 0) + 1;
-  const shown = filter === "all" ? all : all.filter((x) => verdictOf(x) === filter);
+  const cost = costOf(all);
+  const agreement = agreementOf(all);
+  const editable = me.data && !me.data.read_only ? r.id : undefined;
+  const filters: Filter[] = ["all", "pass", "fail", "error"];
+  if (agreement.rated > 0) filters.push("disagree");
+  const matches = (x: RunResult, f: Filter) =>
+    f === "all" || (f === "disagree" ? disagrees(x) : verdictOf(x) === f);
+  const shown = all.filter((x) => matches(x, filter));
   const step = (delta: number) => {
     if (all.length === 0) return;
     setPicked(all[(Math.max(index, 0) + delta + all.length) % all.length].position);
@@ -204,12 +234,20 @@ export default function RunPage() {
           </span>
         }
         actions={
-          !me.data?.read_only &&
-          !isActive(r) &&
-          !again && (
-            <Button size="sm" onClick={() => setAgain(true)}>
-              <RotateCcw className="size-3.5" /> Run again
-            </Button>
+          !isActive(r) && (
+            <>
+              <DownloadLink href={`/api/runs/${r.id}/report.html`}>
+                <Download className="size-3.5" /> Report
+              </DownloadLink>
+              <DownloadLink href={`/api/runs/${r.id}/results.csv`}>
+                <Download className="size-3.5" /> CSV
+              </DownloadLink>
+              {!me.data?.read_only && !again && (
+                <Button size="sm" onClick={() => setAgain(true)}>
+                  <RotateCcw className="size-3.5" /> Run again
+                </Button>
+              )}
+            </>
           )
         }
       />
@@ -243,7 +281,7 @@ export default function RunPage() {
         />
       </div>
 
-      <div className="animate-rise grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="animate-rise grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <Stat
           label="score"
           value={score === null ? "—" : `${score}%`}
@@ -261,8 +299,39 @@ export default function RunPage() {
           value={r.provider === "documind" ? "—" : (tokensIn + tokensOut).toLocaleString()}
           sub={r.provider === "documind" ? "not reported" : `${tokensIn} in · ${tokensOut} out`}
         />
+        <Stat
+          label="est. cost"
+          value={cost.usd === null ? "—" : money(cost.usd)}
+          sub={
+            cost.usd === null
+              ? "unknown"
+              : cost.missing > 0
+                ? `+ ${cost.missing} calls of unknown cost`
+                : "at list prices"
+          }
+        />
         <Stat label="wall time" value={duration(r.started_at, r.finished_at) ?? "—"} />
       </div>
+
+      {(agreement.pct !== null || (editable && scored > 0)) && (
+        <div className="panel animate-rise flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3">
+          <span className="label-caps">agrees with {editable ? "you" : "human ratings"}</span>
+          {agreement.pct === null ? (
+            <span className="text-xs text-dim">
+              Mark a few answers Pass or Fail yourself to see how often the{" "}
+              {SCORER_LABEL[r.scorer]} scorer agrees with you. Your verdicts don't change the score.
+            </span>
+          ) : (
+            <>
+              <span className="num text-lg text-accent">{agreement.pct}%</span>
+              <span className="num text-xs text-mute">
+                {agreement.agreed}/{agreement.rated} rated answers · {agreement.wronglyPassed}{" "}
+                wrongly passed · {agreement.wronglyFailed} wrongly failed
+              </span>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
         <section className="panel animate-rise space-y-5 self-start p-4">
@@ -324,6 +393,7 @@ export default function RunPage() {
         <aside className="panel animate-rise self-start lg:sticky lg:top-6">
           <Inspector
             result={index >= 0 ? all[index] : undefined}
+            runId={editable}
             index={Math.max(index, 0)}
             count={all.length}
             onStep={step}
@@ -341,7 +411,7 @@ export default function RunPage() {
       {all.length > 0 && (
         <section className="panel overflow-hidden">
           <div className="flex gap-1 border-b border-line px-3 py-2">
-            {(["all", "pass", "fail", "error"] as const).map((f) => (
+            {filters.map((f) => (
               <button
                 key={f}
                 type="button"
@@ -350,7 +420,7 @@ export default function RunPage() {
                   filter === f ? "bg-raised text-fg" : "text-mute hover:text-dim"
                 }`}
               >
-                {f} {f === "all" ? all.length : (counts[f] ?? 0)}
+                {f} {all.filter((x) => matches(x, f)).length}
               </button>
             ))}
           </div>
@@ -404,6 +474,13 @@ export default function RunPage() {
                         </td>
                         <td className="px-4 py-2.5">
                           <VerdictChip verdict={verdictOf(x)} />
+                          {x.human_passed != null && (
+                            <span
+                              className={`num mt-1 block text-[10px] ${disagrees(x) ? "text-accent" : "text-mute"}`}
+                            >
+                              human: {x.human_passed ? "pass" : "fail"}
+                            </span>
+                          )}
                         </td>
                         <td className="num px-4 py-2.5 text-right text-xs text-mute">
                           {x.latency_ms ?? "—"}
@@ -414,7 +491,7 @@ export default function RunPage() {
                           <td colSpan={6} className="p-0">
                             {/* As wide as the visible table, so nothing hides off-screen on a phone. */}
                             <div className="sticky left-0 w-[100cqw] space-y-4 p-4">
-                              <ItemDetails result={x} />
+                              <ItemDetails result={x} runId={editable} />
                             </div>
                           </td>
                         </tr>

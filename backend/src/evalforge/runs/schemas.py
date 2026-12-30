@@ -58,3 +58,13 @@ class ResultOut(BaseModel):
     output_tokens: int | None
     passed: bool | None
     judge_reason: str | None
+    judge_input_tokens: int | None
+    judge_output_tokens: int | None
+    cost_usd: float | None  # the answer plus its judge call; None = unknown, not free
+    human_passed: bool | None
+    human_note: str | None
+
+
+class RatingIn(BaseModel):
+    passed: bool
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2_000)] = ""

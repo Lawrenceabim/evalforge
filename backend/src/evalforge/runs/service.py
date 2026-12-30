@@ -2,18 +2,19 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from evalforge.core.errors import DomainError, NotFoundError
+from evalforge.core.errors import ConflictError, DomainError, NotFoundError
 from evalforge.datasets.models import DatasetItem, DatasetVersion
 from evalforge.datasets.service import get_dataset
 from evalforge.jobs.queue import enqueue
 from evalforge.llm import is_knowledge_base
 from evalforge.providers.models import ProviderKey
 from evalforge.runs.models import Run, RunResult
+from evalforge.runs.pricing import Price, call_cost, price_of
 from evalforge.runs.prompt import placeholders
-from evalforge.runs.schemas import ResultOut, RunCreate
+from evalforge.runs.schemas import RatingIn, ResultOut, RunCreate
 
 RUN_EVAL_JOB = "run_eval"
 
@@ -122,6 +123,7 @@ async def list_results(
         .where(RunResult.run_id == run.id)
         .order_by(RunResult.position)
     )
+    price = price_of(run.provider, run.model)
     return [
         ResultOut(
             position=result.position,
@@ -135,6 +137,44 @@ async def list_results(
             output_tokens=result.output_tokens,
             passed=result.passed,
             judge_reason=result.judge_reason,
+            judge_input_tokens=result.judge_input_tokens,
+            judge_output_tokens=result.judge_output_tokens,
+            cost_usd=_cost(price, result),
+            human_passed=result.human_passed,
+            human_note=result.human_note,
         )
         for result, item in rows
     ]
+
+
+def _cost(price: Price | None, result: RunResult) -> float | None:
+    answer = call_cost(price, result.input_tokens, result.output_tokens)
+    judge = call_cost(price, result.judge_input_tokens, result.judge_output_tokens)
+    return None if answer is None else answer + (judge or 0.0)
+
+
+async def rate_result(
+    db: AsyncSession,
+    workspace_id: uuid.UUID,
+    run_id: uuid.UUID,
+    position: int,
+    rating: RatingIn | None,
+) -> None:
+    """Save a person's verdict on one answer, or clear it with None."""
+    run = await get_run(db, workspace_id, run_id)
+    result = await db.scalar(
+        select(RunResult).where(RunResult.run_id == run.id, RunResult.position == position)
+    )
+    if result is None:
+        raise NotFoundError("Result not found.")
+    if result.status != "succeeded":
+        raise ConflictError("There is no answer to rate.")
+    await db.execute(
+        update(RunResult)
+        .where(RunResult.id == result.id)
+        .values(
+            human_passed=rating.passed if rating else None,
+            human_note=(rating.note or None) if rating else None,
+        )
+        .execution_options(synchronize_session=False)
+    )

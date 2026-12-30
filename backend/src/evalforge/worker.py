@@ -30,7 +30,7 @@ from evalforge.providers.models import ProviderKey
 from evalforge.runs.judge import judge
 from evalforge.runs.models import Run, RunResult
 from evalforge.runs.prompt import MissingVariableError, render
-from evalforge.runs.scoring import score
+from evalforge.runs.scoring import accepted_answers, score
 from evalforge.runs.service import RUN_EVAL_JOB
 
 log = logging.getLogger("evalforge.worker")
@@ -193,12 +193,14 @@ async def ask_model(
         "output_tokens": answer.output_tokens,
     }
     if run.scorer == "llm_judge":
-        if expected is None:
+        if not accepted_answers(expected):  # nothing to grade against
             values["passed"] = None
         else:
-            values["passed"], values["judge_reason"] = await judge(
-                client, run.model, prompt, expected, answer.text
-            )
+            verdict = await judge(client, run.model, prompt, expected, answer.text)
+            values["passed"] = verdict.passed
+            values["judge_reason"] = verdict.reason
+            values["judge_input_tokens"] = verdict.input_tokens
+            values["judge_output_tokens"] = verdict.output_tokens
     else:
         values["passed"] = score(run.scorer, answer.text, expected)
     return values

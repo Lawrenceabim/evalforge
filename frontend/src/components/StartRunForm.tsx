@@ -8,7 +8,7 @@ import { Alert, Button, Empty, Loading } from "./ui";
 
 const DEFAULT_MODEL: Record<Exclude<Provider, "documind">, string> = {
   anthropic: "claude-haiku-5-5",
-  openai: "gpt-5-mini",
+  openai: "gpt-6-luna",
 };
 
 const SCORERS: { id: Scorer; name: string; note: string }[] = [

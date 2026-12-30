@@ -19,16 +19,15 @@ def normalize(text: str) -> str:
     return _WHITESPACE.sub(" ", text.casefold()).strip(_EDGE_CHARS)
 
 
-def _answers(expected: Any) -> list[str]:
+def accepted_answers(expected: Any) -> list[str]:
+    """Every answer that counts as correct, as text. Empty if there is nothing to check."""
     values = expected if isinstance(expected, list) else [expected]
-    answers = []
-    for value in values:
-        if value is None:
-            continue
-        text = value if isinstance(value, str) else json.dumps(value)
-        if normalized := normalize(text):
-            answers.append(normalized)
-    return answers
+    texts = [
+        value if isinstance(value, str) else json.dumps(value)
+        for value in values
+        if value is not None
+    ]
+    return [text for text in texts if normalize(text)]
 
 
 def _contains(output: str, answer: str) -> bool:
@@ -38,7 +37,7 @@ def _contains(output: str, answer: str) -> bool:
 
 def score(scorer: str, output: str, expected: Any) -> bool | None:
     """True/False for pass/fail, or None when the item has no expected answer to check."""
-    answers = _answers(expected)
+    answers = [normalize(answer) for answer in accepted_answers(expected)]
     if not answers:
         return None
     got = normalize(output)

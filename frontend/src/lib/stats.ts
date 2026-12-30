@@ -72,3 +72,43 @@ export function duration(start: string | null, end: string | null): string | nul
   const s = ms / 1000;
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
 }
+
+/**
+ * What a run cost, as far as we know. `missing` counts calls without a known cost: the model has
+ * no known price, or the run is older than the counting of judge tokens.
+ */
+export function costOf(results: RunResult[]): { usd: number | null; missing: number } {
+  const known = results.flatMap((r) => (r.cost_usd != null ? [r.cost_usd] : []));
+  let missing = 0;
+  for (const r of results) {
+    if (r.status !== "succeeded") continue;
+    if (r.cost_usd == null) missing += 1;
+    if (r.judge_reason && r.judge_input_tokens == null) missing += 1;
+  }
+  return { usd: known.length > 0 ? known.reduce((a, b) => a + b, 0) : null, missing };
+}
+
+/** Runs often cost a fraction of a cent, and "$0.00" would look like free. */
+export function money(usd: number): string {
+  if (usd === 0) return "$0";
+  if (usd < 0.0001) return "<$0.0001";
+  return `$${usd.toFixed(usd >= 1 ? 2 : 4)}`;
+}
+
+/** True when the scorer and the person both gave a verdict, and not the same one. */
+export function disagrees(r: RunResult): boolean {
+  return r.passed != null && r.human_passed != null && r.passed !== r.human_passed;
+}
+
+export function agreementOf(results: RunResult[]) {
+  const rated = results.filter((r) => r.passed != null && r.human_passed != null);
+  const wrong = rated.filter(disagrees);
+  const wronglyPassed = wrong.filter((r) => r.passed).length;
+  return {
+    rated: rated.length,
+    agreed: rated.length - wrong.length,
+    wronglyPassed,
+    wronglyFailed: wrong.length - wronglyPassed,
+    pct: rated.length > 0 ? Math.round(((rated.length - wrong.length) / rated.length) * 100) : null,
+  };
+}
