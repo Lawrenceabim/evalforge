@@ -83,3 +83,8 @@ class RunResult(UUIDPrimaryKey, CreatedAt, Base):
     output_tokens: Mapped[int | None]
     passed: Mapped[bool | None]
     judge_reason: Mapped[str | None] = mapped_column(Text)
+    judge_input_tokens: Mapped[int | None]
+    judge_output_tokens: Mapped[int | None]
+    # A person's own verdict. It sits next to `passed` and never changes it or the score.
+    human_passed: Mapped[bool | None]
+    human_note: Mapped[str | None] = mapped_column(Text)

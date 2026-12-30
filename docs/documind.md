@@ -53,6 +53,7 @@ One question per line. A list means that any one of the answers is enough:
 - **"I don't know" can be the right answer.** Every reply without an answer from DocuMind starts with those words. Questions that the documents don't answer show whether DocuMind makes things up.
 - **Citation marks are removed** before scoring. Otherwise the mark `[1]` would make an expected answer of `1` pass.
 - `llm_judge` is not available, because DocuMind can't act as a judge.
+- **Tokens and cost show as unknown.** DocuMind doesn't report how many tokens it used.
 
 ## Limits and errors
 

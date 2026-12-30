@@ -4,6 +4,7 @@ import { Link, Navigate } from "react-router";
 
 import Logo from "../components/Logo";
 import PipelineField from "../components/PipelineField";
+import WakingNotice from "../components/WakingNotice";
 import { Alert, Button } from "../components/ui";
 import { useDemo, useLogin, useMe, useRegister } from "../lib/auth";
 
@@ -117,6 +118,7 @@ export default function AuthPage({ mode }: { mode: Mode }) {
 
       <section className="flex items-center justify-center p-6 lg:border-l lg:border-line lg:bg-base/60">
         <div className="animate-rise w-full max-w-sm space-y-6">
+          {(me.isPending || demo.isPending) && <WakingNotice />}
           {mode === "login" && (
             <div className="panel space-y-3 p-5">
               <div className="flex items-center justify-between">

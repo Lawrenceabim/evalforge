@@ -15,6 +15,11 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: "sm" | "md";
 };
 
+function buttonClass(variant: Variant, size: "sm" | "md"): string {
+  const sizing = size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-sm";
+  return `inline-flex items-center justify-center gap-2 rounded-md transition disabled:pointer-events-none disabled:opacity-40 ${sizing} ${VARIANTS[variant]}`;
+}
+
 export function Button({
   variant = "outline",
   size = "md",
@@ -22,13 +27,17 @@ export function Button({
   type = "button",
   ...props
 }: ButtonProps) {
-  const sizing = size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-sm";
   return (
-    <button
-      type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-md transition disabled:pointer-events-none disabled:opacity-40 ${sizing} ${VARIANTS[variant]} ${className}`}
-      {...props}
-    />
+    <button type={type} className={`${buttonClass(variant, size)} ${className}`} {...props} />
+  );
+}
+
+/** Looks like a button, but is a link the browser downloads. */
+export function DownloadLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} download className={buttonClass("outline", "sm")}>
+      {children}
+    </a>
   );
 }
 

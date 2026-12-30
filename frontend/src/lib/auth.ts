@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, ApiError } from "./api";
+import { api, ApiError, WHILE_WAKING } from "./api";
 
 export type User = {
   id: string;
@@ -13,6 +13,7 @@ type Credentials = { email: string; password: string };
 
 export function useMe() {
   return useQuery({
+    ...WHILE_WAKING,
     queryKey: ["me"],
     queryFn: async () => {
       try {
@@ -40,6 +41,7 @@ export const useRegister = () => useAuthMutation("/auth/register");
 export function useDemo() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...WHILE_WAKING,
     mutationFn: () => api<User>("/auth/demo", { method: "POST" }),
     onSuccess: (user) => queryClient.setQueryData(["me"], user),
   });

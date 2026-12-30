@@ -9,6 +9,20 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * True when the server didn't answer at all, as opposed to answering with an error. On free
+ * hosting that usually means it is asleep and will be back within a minute.
+ */
+export function isUnreachable(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= 502;
+}
+
+/** Retry settings for the first requests of a visit: every 3 seconds, for about a minute. */
+export const WHILE_WAKING = {
+  retry: (failures: number, error: Error) => failures < 20 && isUnreachable(error),
+  retryDelay: 3000,
+};
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData)) {

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from evalforge.core.config import get_settings
@@ -72,13 +73,13 @@ def work(model: FakeModel) -> bool:
     return asyncio.run(_work())
 
 
-def start_run(client: TestClient, scorer: str = "exact_match") -> str:
+def start_run(client: TestClient, scorer: str = "exact_match", cases: bytes = CASES) -> str:
     client.cookies.clear()
     client.post("/api/auth/register", json={"email": "ada@evalforge.dev", "password": PASSWORD})
     dataset_id = client.post("/api/datasets", json={"name": "qa"}).json()["id"]
     client.post(
         f"/api/datasets/{dataset_id}/versions",
-        files={"file": ("cases.jsonl", CASES, "application/jsonl")},
+        files={"file": ("cases.jsonl", cases, "application/jsonl")},
     )
     client.put("/api/provider-keys", json={"provider": "openai", "api_key": API_KEY})
     response = client.post(
@@ -213,6 +214,9 @@ def test_llm_judge_grades_each_answer(client: TestClient) -> None:
     assert [r["passed"] for r in results] == [True, False]
     assert results[0]["judge_reason"] == "The answer matches the reference."
     assert results[1]["judge_reason"] == "The answer names the wrong city."
+    assert [(r["judge_input_tokens"], r["judge_output_tokens"]) for r in results] == [(50, 8)] * 2
+    # gpt-4o-mini: $0.15 in, $0.60 out per million, for the answer (10, 2) and the judge (50, 8).
+    assert results[0]["cost_usd"] == pytest.approx((60 * 0.15 + 10 * 0.60) / 1_000_000)
 
 
 def test_other_scorers_leave_judge_reason_empty(client: TestClient) -> None:
@@ -221,3 +225,14 @@ def test_other_scorers_leave_judge_reason_empty(client: TestClient) -> None:
     work(FakeModel(answers={Q1: "4", Q2: "Paris"}))
 
     assert [r["judge_reason"] for r in get_results(client, run_id)] == [None, None]
+
+
+def test_judge_is_not_asked_when_no_answer_is_expected(client: TestClient) -> None:
+    cases = b'{"input": {"question": "2+2?"}, "expected": []}\n'
+    run_id = start_run(client, scorer="llm_judge", cases=cases)
+    model = FakeModel(answers={Q1: "4"})
+
+    work(model)
+
+    assert model.prompts == [Q1]
+    assert get_results(client, run_id)[0]["passed"] is None

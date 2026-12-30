@@ -1,6 +1,9 @@
+import type { ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router";
 
 import AppLayout from "./components/AppLayout";
+import WakingNotice from "./components/WakingNotice";
+import { Button } from "./components/ui";
 import { useMe } from "./lib/auth";
 import AuthPage from "./pages/AuthPage";
 import ComparePage from "./pages/ComparePage";
@@ -10,19 +13,36 @@ import RunPage from "./pages/RunPage";
 import RunsPage from "./pages/RunsPage";
 import SettingsPage from "./pages/SettingsPage";
 
-function FullScreenMessage({ text }: { text: string }) {
+function FullScreen({ children }: { children: ReactNode }) {
   return (
-    <main className="num flex min-h-screen items-center justify-center text-xs text-dim">
-      {text}
-      <span className="animate-blink">_</span>
+    <main className="num flex min-h-screen flex-col items-center justify-center gap-5 p-6 text-xs text-dim">
+      {children}
     </main>
   );
 }
 
 function RequireAuth() {
   const me = useMe();
-  if (me.isPending) return <FullScreenMessage text="Loading…" />;
-  if (me.isError) return <FullScreenMessage text="Can't reach the API. Is the backend running?" />;
+  if (me.isPending) {
+    return (
+      <FullScreen>
+        <span>
+          Loading…<span className="animate-blink">_</span>
+        </span>
+        <WakingNotice />
+      </FullScreen>
+    );
+  }
+  if (me.isError) {
+    return (
+      <FullScreen>
+        <span>Can't reach the server.</span>
+        <Button size="sm" onClick={() => window.location.reload()}>
+          Try again
+        </Button>
+      </FullScreen>
+    );
+  }
   if (!me.data) return <Navigate to="/login" replace />;
   return <Outlet />;
 }

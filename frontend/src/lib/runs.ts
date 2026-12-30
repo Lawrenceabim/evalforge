@@ -57,6 +57,13 @@ export type RunResult = {
   output_tokens: number | null;
   passed: boolean | null;
   judge_reason: string | null;
+  judge_input_tokens: number | null;
+  judge_output_tokens: number | null;
+  /** The answer plus its judge call. null means unknown, not free. */
+  cost_usd: number | null;
+  /** A person's own verdict. It never changes `passed` or the score. */
+  human_passed: boolean | null;
+  human_note: string | null;
 };
 
 export type RunCreate = {
@@ -71,7 +78,7 @@ export type RunCreate = {
   scorer: Scorer;
 };
 
-/** What answered: "openai/gpt-5-mini", or DocuMind with the start of its knowledge base's id. */
+/** What answered: "openai/gpt-6-luna", or DocuMind with the start of its knowledge base's id. */
 export function modelLabel(run: Pick<Run, "provider" | "model">): string {
   if (run.provider !== "documind") return `${run.provider}/${run.model}`;
   return `documind/${run.model.split("/")[1]?.slice(0, 8)}`;
@@ -110,6 +117,19 @@ export function useRunResults(run: Run | undefined) {
     queryFn: () => api<RunResult[]>(`/runs/${run?.id}/results`),
     enabled: run !== undefined,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Save your verdict on one answer, or clear it with null. */
+export function useRateResult(runId: string, position: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (rating: { passed: boolean; note: string } | null) =>
+      api<void>(
+        `/runs/${runId}/results/${position}/rating`,
+        rating ? { method: "PUT", body: JSON.stringify(rating) } : { method: "DELETE" },
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["runs", runId, "results"] }),
   });
 }
 

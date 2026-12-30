@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { Alert, Empty, Loading, PageHeader, Toggle } from "../components/ui";
 import { modelLabel, SCORER_LABEL, useRun, useRunResults, type Run, type RunResult } from "../lib/runs";
-import { expectedText, inputText, VERDICT_CELL, verdictOf } from "../lib/stats";
+import { costOf, expectedText, inputText, money, percentile, VERDICT_CELL, verdictOf } from "../lib/stats";
 
 function scoreOf(results: RunResult[]): { passed: number; scored: number; pct: number | null } {
   const scored = results.filter((r) => r.passed !== null);
@@ -18,6 +18,11 @@ function scoreOf(results: RunResult[]): { passed: number; scored: number; pct: n
 
 function RunCard({ label, run, results }: { label: "A" | "B"; run: Run; results: RunResult[] }) {
   const { passed, scored, pct } = scoreOf(results);
+  const cost = costOf(results);
+  const p50 = percentile(
+    results.flatMap((r) => (r.latency_ms != null ? [r.latency_ms] : [])),
+    50,
+  );
   return (
     <Link to={`/runs/${run.id}`} className="panel group block p-4 transition hover:border-line-strong">
       <div className="flex items-center gap-2">
@@ -39,6 +44,11 @@ function RunCard({ label, run, results }: { label: "A" | "B"; run: Run; results:
           {passed}/{scored}
         </span>
       </div>
+      <p className="num mt-2 text-[11px] text-mute">
+        {p50 === null ? "—" : `${p50} ms`} median ·{" "}
+        {cost.usd === null ? "cost unknown" : `${money(cost.usd)} est. cost`}
+        {cost.usd !== null && cost.missing > 0 && ` + ${cost.missing} calls of unknown cost`}
+      </p>
     </Link>
   );
 }
