@@ -38,7 +38,7 @@ function Credits({ className }: { className: string }) {
   return (
     <p className={`num flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-mute ${className}`}>
       <span className="tracking-[0.08em] text-accent/80 uppercase">
-        © 2026 · Bimbo Lawrence Damitan · MIT License
+        © {new Date().getFullYear()} · Bimbo Lawrence Damitan · MIT License
       </span>
       <span>FastAPI · Postgres job queue · React</span>
       <a

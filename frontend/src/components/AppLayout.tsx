@@ -141,7 +141,7 @@ export default function AppLayout() {
             rel="noreferrer"
             className="num block px-2.5 text-[10px] tracking-[0.08em] text-accent/70 uppercase hover:text-accent"
           >
-            © 2026 · Bimbo Lawrence Damitan
+            © {new Date().getFullYear()} · Bimbo Lawrence Damitan
           </a>
         </div>
       </aside>
